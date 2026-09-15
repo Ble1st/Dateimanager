@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deckt den kompletten externen Speicher ab, nicht nur einen App-eigenen Ordner – ein
+     Dateimanager mit vollem Dateisystemzugriff muss beliebige Dateien darin teilen/öffnen
+     können, nicht nur selbst erzeugte. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="external_files" path="." />
+    <root-path name="root" path="." />
+</paths>

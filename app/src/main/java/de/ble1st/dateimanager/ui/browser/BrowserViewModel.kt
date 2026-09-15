@@ -1,0 +1,267 @@
+package de.ble1st.dateimanager.ui.browser
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import de.ble1st.dateimanager.DateimanagerApp
+import de.ble1st.dateimanager.data.ArchiveType
+import de.ble1st.dateimanager.data.FileEntry
+import de.ble1st.dateimanager.data.StorageRoot
+import de.ble1st.dateimanager.data.StorageRoots
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class ClipboardState(val files: List<File>, val cut: Boolean)
+
+sealed class OperationStatus {
+    data class Running(val label: String, val currentName: String) : OperationStatus()
+}
+
+data class BrowserUiState(
+    val hasFullAccess: Boolean = false,
+    val roots: List<StorageRoot> = emptyList(),
+    val currentRoot: StorageRoot? = null,
+    val currentDir: File? = null,
+    val entries: List<FileEntry> = emptyList(),
+    val selection: Set<File> = emptySet(),
+    val clipboard: ClipboardState? = null,
+    val isLoading: Boolean = false,
+    val operation: OperationStatus? = null,
+    val message: String? = null,
+) {
+    /** Pfadstücke zwischen Volume-Wurzel und aktuellem Ordner, für die Breadcrumb-Leiste. */
+    val breadcrumbs: List<File>
+        get() {
+            val root = currentRoot?.root ?: return emptyList()
+            val dir = currentDir ?: return emptyList()
+            val chain = ArrayList<File>()
+            var cursor: File? = dir
+            while (cursor != null && cursor.absolutePath.length >= root.absolutePath.length) {
+                chain.add(0, cursor)
+                if (cursor.absolutePath == root.absolutePath) break
+                cursor = cursor.parentFile
+            }
+            return chain
+        }
+}
+
+class BrowserViewModel(application: Application) : AndroidViewModel(application) {
+    private val app get() = getApplication<DateimanagerApp>()
+
+    private val _uiState = MutableStateFlow(BrowserUiState())
+    val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
+
+    fun onPermissionChecked() {
+        val granted = hasFullAccess()
+        _uiState.value = _uiState.value.copy(hasFullAccess = granted)
+        if (granted && _uiState.value.currentDir == null) {
+            val roots = StorageRoots.list(getApplication())
+            val first = roots.firstOrNull()
+            _uiState.value = _uiState.value.copy(roots = roots)
+            if (first != null) navigateTo(first, first.root)
+        }
+    }
+
+    fun hasFullAccess(): Boolean =
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+
+    fun permissionRequestIntent(): Intent {
+        val uri = Uri.parse("package:${getApplication<Application>().packageName}")
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri)
+        } else {
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+        }
+    }
+
+    fun navigateTo(root: StorageRoot, dir: File) {
+        val entries = app.fileRepository.listDirectory(dir)
+        _uiState.value = _uiState.value.copy(
+            currentRoot = root,
+            currentDir = dir,
+            entries = entries,
+            selection = emptySet(),
+        )
+    }
+
+    fun navigateInto(entry: FileEntry) {
+        val root = _uiState.value.currentRoot ?: return
+        if (entry.isDirectory) navigateTo(root, entry.file)
+    }
+
+    /** true = konnte nach oben navigieren, false = war schon an der Volume-Wurzel. */
+    fun navigateUp(): Boolean {
+        val state = _uiState.value
+        val root = state.currentRoot ?: return false
+        val dir = state.currentDir ?: return false
+        if (dir.absolutePath == root.root.absolutePath) return false
+        val parent = dir.parentFile ?: return false
+        navigateTo(root, parent)
+        return true
+    }
+
+    fun switchRoot(root: StorageRoot) {
+        navigateTo(root, root.root)
+    }
+
+    fun refresh() {
+        val state = _uiState.value
+        val dir = state.currentDir ?: return
+        _uiState.value = state.copy(entries = app.fileRepository.listDirectory(dir))
+    }
+
+    fun toggleSelection(entry: FileEntry) {
+        val current = _uiState.value.selection
+        val updated = if (current.contains(entry.file)) current - entry.file else current + entry.file
+        _uiState.value = _uiState.value.copy(selection = updated)
+    }
+
+    fun clearSelection() {
+        _uiState.value = _uiState.value.copy(selection = emptySet())
+    }
+
+    fun consumeMessage() {
+        _uiState.value = _uiState.value.copy(message = null)
+    }
+
+    fun createFolder(name: String) = runFileOp("Ordner wird erstellt") {
+        val dir = _uiState.value.currentDir ?: return@runFileOp
+        app.fileRepository.createDirectory(dir, name)
+            .onFailure { setMessage(it.message ?: "Fehler") }
+        refresh()
+    }
+
+    fun createFile(name: String) = runFileOp("Datei wird erstellt") {
+        val dir = _uiState.value.currentDir ?: return@runFileOp
+        app.fileRepository.createFile(dir, name)
+            .onFailure { setMessage(it.message ?: "Fehler") }
+        refresh()
+    }
+
+    fun rename(entry: FileEntry, newName: String) = runFileOp("Wird umbenannt") {
+        app.fileRepository.rename(entry.file, newName)
+            .onFailure { setMessage(it.message ?: "Fehler") }
+        refresh()
+    }
+
+    fun deleteSelectionToTrash() {
+        val state = _uiState.value
+        val selected = state.selection.toList()
+        if (selected.isEmpty()) return
+        runFileOp("Wird in den Papierkorb verschoben") {
+            app.fileRepository.deleteToTrash(selected, state.roots)
+                .onFailure { setMessage(it.message ?: "Fehler") }
+            _uiState.value = _uiState.value.copy(selection = emptySet())
+            refresh()
+        }
+    }
+
+    fun copySelectionToClipboard() {
+        val selected = _uiState.value.selection.toList()
+        if (selected.isEmpty()) return
+        _uiState.value = _uiState.value.copy(clipboard = ClipboardState(selected, cut = false), selection = emptySet())
+    }
+
+    fun cutSelectionToClipboard() {
+        val selected = _uiState.value.selection.toList()
+        if (selected.isEmpty()) return
+        _uiState.value = _uiState.value.copy(clipboard = ClipboardState(selected, cut = true), selection = emptySet())
+    }
+
+    fun pasteClipboard() {
+        val state = _uiState.value
+        val clipboard = state.clipboard ?: return
+        val destination = state.currentDir ?: return
+        runFileOp(if (clipboard.cut) "Wird verschoben" else "Wird kopiert") {
+            val result = if (clipboard.cut) {
+                app.fileRepository.move(clipboard.files, destination) { reportProgress("Wird verschoben", it) }
+            } else {
+                app.fileRepository.copy(clipboard.files, destination) { reportProgress("Wird kopiert", it) }
+            }
+            result.onFailure { setMessage(it.message ?: "Fehler") }
+            if (clipboard.cut) _uiState.value = _uiState.value.copy(clipboard = null)
+            refresh()
+        }
+    }
+
+    fun extractArchive(entry: FileEntry) {
+        val destination = _uiState.value.currentDir ?: return
+        val targetDir = File(destination, entry.file.nameWithoutExtension)
+        runFileOp("Wird entpackt") {
+            app.archiveManager.extract(entry.file, targetDir) { name -> reportName("Wird entpackt", name) }
+                .onFailure { setMessage(it.message ?: "Entpacken fehlgeschlagen") }
+            refresh()
+        }
+    }
+
+    fun compressSelection(archiveName: String, type: ArchiveType) {
+        val state = _uiState.value
+        val selected = state.selection.toList()
+        val destination = state.currentDir ?: return
+        if (selected.isEmpty()) return
+        val extension = when (type) {
+            ArchiveType.ZIP -> "zip"
+            ArchiveType.SEVEN_ZIP -> "7z"
+            ArchiveType.RAR -> "rar"
+        }
+        val target = File(destination, if (archiveName.endsWith(".$extension")) archiveName else "$archiveName.$extension")
+        runFileOp("Wird gepackt") {
+            app.archiveManager.compress(selected, target, type) { name -> reportName("Wird gepackt", name) }
+                .onFailure { setMessage(it.message ?: "Packen fehlgeschlagen") }
+            _uiState.value = _uiState.value.copy(selection = emptySet())
+            refresh()
+        }
+    }
+
+    fun shareIntentFor(entries: List<FileEntry>): Intent {
+        val context = getApplication<Application>()
+        val uris = ArrayList<Uri>()
+        for (entry in entries) {
+            uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", entry.file))
+        }
+        return Intent().apply {
+            action = if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND
+            type = if (entries.size == 1) de.ble1st.dateimanager.webdav.MimeTypes.guess(entries.first().name) else "*/*"
+            if (uris.size > 1) putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) else putExtra(Intent.EXTRA_STREAM, uris.first())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun openIntentFor(entry: FileEntry): Intent {
+        val context = getApplication<Application>()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", entry.file)
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, de.ble1st.dateimanager.webdav.MimeTypes.guess(entry.name))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun reportProgress(label: String, progress: de.ble1st.dateimanager.data.FileOpProgress) {
+        if (progress is de.ble1st.dateimanager.data.FileOpProgress.Running) {
+            reportName(label, progress.currentName)
+        }
+    }
+
+    private fun reportName(label: String, name: String) {
+        _uiState.value = _uiState.value.copy(operation = OperationStatus.Running(label, name))
+    }
+
+    private fun setMessage(message: String) {
+        _uiState.value = _uiState.value.copy(message = message)
+    }
+
+    private fun runFileOp(label: String, block: suspend () -> Unit) {
+        _uiState.value = _uiState.value.copy(operation = OperationStatus.Running(label, ""))
+        viewModelScope.launch {
+            block()
+            _uiState.value = _uiState.value.copy(operation = null)
+        }
+    }
+}

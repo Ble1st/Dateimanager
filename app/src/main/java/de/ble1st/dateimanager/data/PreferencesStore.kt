@@ -1,0 +1,76 @@
+package de.ble1st.dateimanager.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlin.random.Random
+
+private val Context.dataStore by preferencesDataStore(name = "dateimanager_settings")
+
+data class WebDavSettings(
+    val enabled: Boolean,
+    val port: Int,
+    val username: String,
+    val password: String,
+)
+
+/** Persistiert die WebDAV-Server-Einstellungen. Läuft rein lokal (DataStore), das Passwort geht
+ * nie über einen anderen Kanal als die WebDAV-Basic-Auth selbst. */
+class PreferencesStore(private val context: Context) {
+    private object Keys {
+        val ENABLED = booleanPreferencesKey("webdav_enabled")
+        val PORT = intPreferencesKey("webdav_port")
+        val USERNAME = stringPreferencesKey("webdav_username")
+        val PASSWORD = stringPreferencesKey("webdav_password")
+    }
+
+    val webDavSettings: Flow<WebDavSettings> = context.dataStore.data.map { prefs ->
+        WebDavSettings(
+            enabled = prefs[Keys.ENABLED] ?: false,
+            port = prefs[Keys.PORT] ?: DEFAULT_PORT,
+            username = prefs[Keys.USERNAME] ?: DEFAULT_USERNAME,
+            // Nur ein Platzhalter für den kurzen Moment vor dem ersten ensureDefaults()-Lauf beim
+            // App-Start (siehe DateimanagerApp) – niemals das tatsächlich genutzte Passwort.
+            password = prefs[Keys.PASSWORD] ?: "",
+        )
+    }
+
+    /** Erzeugt beim allerersten Start ein zufälliges Passwort und persistiert die Standardwerte,
+     * statt sie bei jedem Prozessneustart neu (und damit inkonsistent) zu erfinden. Muss vor dem
+     * ersten Serverstart einmal gelaufen sein – siehe [de.ble1st.dateimanager.DateimanagerApp]. */
+    suspend fun ensureDefaults() {
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.PORT] == null) prefs[Keys.PORT] = DEFAULT_PORT
+            if (prefs[Keys.USERNAME] == null) prefs[Keys.USERNAME] = DEFAULT_USERNAME
+            if (prefs[Keys.PASSWORD] == null) prefs[Keys.PASSWORD] = generateRandomPassword()
+        }
+    }
+
+    suspend fun setEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ENABLED] = enabled }
+    }
+
+    suspend fun setCredentials(port: Int, username: String, password: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PORT] = port
+            prefs[Keys.USERNAME] = username
+            prefs[Keys.PASSWORD] = password
+        }
+    }
+
+    companion object {
+        const val DEFAULT_PORT = 6080
+        const val DEFAULT_USERNAME = "dateimanager"
+
+        // Kein festes Standardpasswort ("admin", "1234") – wer den Server nie konfiguriert, soll
+        // trotzdem kein Allerwelts-Passwort im lokalen Netz stehen haben.
+        private fun generateRandomPassword(): String = (1..8)
+            .map { "abcdefghijkmnpqrstuvwxyz23456789"[Random.nextInt(32)] }
+            .joinToString("")
+    }
+}
