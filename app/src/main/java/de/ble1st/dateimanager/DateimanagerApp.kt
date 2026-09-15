@@ -18,7 +18,10 @@ class DateimanagerApp : Application() {
     val archiveManager by lazy { ArchiveManager() }
     val preferencesStore by lazy { PreferencesStore(this) }
 
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Läuft unabhängig von jeder Activity/jedem ViewModel weiter – große Dateioperationen hängen
+     * sich hieran statt an viewModelScope, damit sie nicht abbrechen, sobald der Nutzer die App in
+     * den Hintergrund schickt und die Activity zerstört wird (siehe `FileOperationService`). */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()

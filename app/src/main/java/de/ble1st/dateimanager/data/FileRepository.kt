@@ -27,6 +27,26 @@ class FileRepository(private val trashManager: TrashManager) {
             .sortedWith(compareByDescending<FileEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
+    /** Rekursive Namenssuche unterhalb von [root] – bewusst ohne Index/Datenbank, da eine
+     * vollständige Traversierung des lokalen Dateisystems für ein Handy-Volume schnell genug ist.
+     * [limit] verhindert, dass eine sehr große Trefferzahl (z. B. Suche nach "a") den Speicher füllt. */
+    fun search(root: File, query: String, limit: Int = 500): List<FileEntry> {
+        val needle = query.lowercase()
+        val results = mutableListOf<FileEntry>()
+        fun walk(dir: File) {
+            if (results.size >= limit) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (results.size >= limit) return
+                if (trashManager.isTrashDirectory(child)) continue
+                if (child.name.lowercase().contains(needle)) results += FileEntry.from(child)
+                if (child.isDirectory) walk(child)
+            }
+        }
+        walk(root)
+        return results
+    }
+
     fun rootFor(file: File, roots: List<StorageRoot>): StorageRoot? {
         val path = file.absolutePath
         return roots.filter { path.startsWith(it.root.absolutePath) }

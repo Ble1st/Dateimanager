@@ -7,7 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import de.ble1st.dateimanager.data.ThemeMode
 import de.ble1st.dateimanager.ui.nav.AppNavHost
 import de.ble1st.dateimanager.ui.theme.DateimanagerTheme
 
@@ -20,8 +24,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
+        val app = application as DateimanagerApp
         setContent {
-            DateimanagerTheme {
+            val themeMode by app.preferencesStore.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            DateimanagerTheme(darkTheme = darkTheme) {
                 AppNavHost()
             }
         }

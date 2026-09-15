@@ -11,6 +11,8 @@ import de.ble1st.dateimanager.data.ViewerType
 import de.ble1st.dateimanager.data.viewerType
 import de.ble1st.dateimanager.ui.browser.BrowserScreen
 import de.ble1st.dateimanager.ui.browser.BrowserViewModel
+import de.ble1st.dateimanager.ui.settings.SettingsScreen
+import de.ble1st.dateimanager.ui.settings.SettingsViewModel
 import de.ble1st.dateimanager.ui.trash.TrashScreen
 import de.ble1st.dateimanager.ui.trash.TrashViewModel
 import de.ble1st.dateimanager.ui.viewer.ImageViewerScreen
@@ -27,6 +29,7 @@ private object Routes {
     const val BROWSER = "browser"
     const val TRASH = "trash"
     const val WEBDAV = "webdav"
+    const val SETTINGS = "settings"
     const val TEXT_EDITOR = "textEditor/{path}"
     const val IMAGE = "image/{path}"
     const val VIDEO = "video/{path}"
@@ -46,6 +49,7 @@ fun AppNavHost() {
                 viewModel = viewModel,
                 onOpenTrash = { navController.navigate(Routes.TRASH) },
                 onOpenSharing = { navController.navigate(Routes.WEBDAV) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenViewer = { entry ->
                     val encoded = encodePath(entry.file.absolutePath)
                     when (entry.viewerType) {
@@ -64,6 +68,10 @@ fun AppNavHost() {
         composable(Routes.WEBDAV) {
             val viewModel: WebDavViewModel = viewModel()
             WebDavScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.SETTINGS) {
+            val viewModel: SettingsViewModel = viewModel()
+            SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(route = Routes.TEXT_EDITOR, arguments = pathArgument) { entry ->
             val path = decodePath(entry.arguments?.getString("path").orEmpty())

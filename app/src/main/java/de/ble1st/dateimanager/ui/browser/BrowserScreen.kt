@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChevronRight
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +49,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,6 +61,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +96,7 @@ fun BrowserScreen(
     viewModel: BrowserViewModel,
     onOpenTrash: () -> Unit,
     onOpenSharing: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenViewer: (FileEntry) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -119,6 +127,7 @@ fun BrowserScreen(
     var entryToRename by remember { mutableStateOf<FileEntry?>(null) }
     var entryToDeleteForeverConfirm by remember { mutableStateOf<FileEntry?>(null) }
 
+    BackHandler(enabled = state.search.active) { viewModel.closeSearch() }
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
 
     if (!state.hasFullAccess) {
@@ -139,6 +148,12 @@ fun BrowserScreen(
                     onShare = { context.startActivity(viewModel.shareIntentFor(state.entries.filter { it.file in state.selection })) },
                     onCompress = { showCompressDialog = true },
                 )
+            } else if (state.search.active) {
+                SearchTopBar(
+                    query = state.search.query,
+                    onQueryChange = viewModel::updateSearchQuery,
+                    onClose = viewModel::closeSearch,
+                )
             } else {
                 BrowserTopBar(
                     title = state.currentRoot?.label ?: "Dateimanager",
@@ -146,6 +161,8 @@ fun BrowserScreen(
                     onCrumbClick = { file -> state.currentRoot?.let { viewModel.navigateTo(it, file) } },
                     onOpenTrash = onOpenTrash,
                     onOpenSharing = onOpenSharing,
+                    onOpenSearch = viewModel::openSearch,
+                    onOpenSettings = onOpenSettings,
                 )
             }
         },
@@ -175,42 +192,82 @@ fun BrowserScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            if (state.roots.size > 1) {
-                RootSelectorRow(
-                    roots = state.roots,
-                    selected = state.currentRoot,
-                    onSelect = viewModel::switchRoot,
-                )
-            }
-            if (state.entries.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        "Dieser Ordner ist leer.",
-                        modifier = Modifier.padding(32.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (state.search.active) {
+                when {
+                    state.search.running -> Box(modifier = Modifier.fillMaxSize()) {
+                        Text("Suche…", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    state.search.query.isBlank() -> Box(modifier = Modifier.fillMaxSize()) {
+                        Text("Dateinamen eingeben.", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    state.search.results.isEmpty() -> Box(modifier = Modifier.fillMaxSize()) {
+                        Text("Keine Treffer.", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(state.search.results, key = { it.file.absolutePath }) { entry ->
+                            val root = state.currentRoot
+                            val relativePath = root?.let { entry.file.parentFile?.absolutePath?.removePrefix(it.root.absolutePath)?.trim('/') }
+                            FileRow(
+                                entry = entry,
+                                selected = false,
+                                selectionActive = false,
+                                subtitleOverride = listOfNotNull(root?.label, relativePath?.takeIf { it.isNotEmpty() }).joinToString(" / "),
+                                onClick = {
+                                    viewModel.revealSearchResult(entry)
+                                    when {
+                                        entry.isDirectory -> Unit
+                                        entry.viewerType != null -> onOpenViewer(entry)
+                                        else -> context.startActivity(viewModel.openIntentFor(entry))
+                                    }
+                                },
+                                onLongClick = {},
+                                onRename = {},
+                                onShare = { context.startActivity(viewModel.shareIntentFor(listOf(entry))) },
+                                onDeleteToTrash = {},
+                                onExtract = { viewModel.extractArchive(entry) },
+                            )
+                        }
+                    }
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.entries, key = { it.file.absolutePath }) { entry ->
-                        FileRow(
-                            entry = entry,
-                            selected = entry.file in state.selection,
-                            selectionActive = state.selection.isNotEmpty(),
-                            onClick = {
-                                when {
-                                    state.selection.isNotEmpty() -> viewModel.toggleSelection(entry)
-                                    entry.isDirectory -> viewModel.navigateInto(entry)
-                                    entry.viewerType != null -> onOpenViewer(entry)
-                                    else -> context.startActivity(viewModel.openIntentFor(entry))
-                                }
-                            },
-                            onLongClick = { viewModel.toggleSelection(entry) },
-                            onRename = { entryToRename = entry },
-                            onShare = { context.startActivity(viewModel.shareIntentFor(listOf(entry))) },
-                            onDeleteToTrash = { viewModel.toggleSelection(entry); viewModel.deleteSelectionToTrash() },
-                            onExtract = { viewModel.extractArchive(entry) },
+                if (state.roots.size > 1) {
+                    RootSelectorRow(
+                        roots = state.roots,
+                        selected = state.currentRoot,
+                        onSelect = viewModel::switchRoot,
+                    )
+                }
+                if (state.entries.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            "Dieser Ordner ist leer.",
+                            modifier = Modifier.padding(32.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(state.entries, key = { it.file.absolutePath }) { entry ->
+                            FileRow(
+                                entry = entry,
+                                selected = entry.file in state.selection,
+                                selectionActive = state.selection.isNotEmpty(),
+                                subtitleOverride = if (entry.isDirectory) state.folderSizes[entry.file.absolutePath]?.let { "Ordner · ${formatSize(it)}" } else null,
+                                onClick = {
+                                    when {
+                                        state.selection.isNotEmpty() -> viewModel.toggleSelection(entry)
+                                        entry.isDirectory -> viewModel.navigateInto(entry)
+                                        entry.viewerType != null -> onOpenViewer(entry)
+                                        else -> context.startActivity(viewModel.openIntentFor(entry))
+                                    }
+                                },
+                                onLongClick = { viewModel.toggleSelection(entry) },
+                                onRename = { entryToRename = entry },
+                                onShare = { context.startActivity(viewModel.shareIntentFor(listOf(entry))) },
+                                onDeleteToTrash = { viewModel.toggleSelection(entry); viewModel.deleteSelectionToTrash() },
+                                onExtract = { viewModel.extractArchive(entry) },
+                            )
+                        }
                     }
                 }
             }
@@ -289,13 +346,17 @@ private fun BrowserTopBar(
     onCrumbClick: (java.io.File) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSharing: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column {
         TopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
+                IconButton(onClick = onOpenSearch) { Icon(Icons.Filled.Search, contentDescription = "Suchen") }
                 IconButton(onClick = onOpenSharing) { Icon(Icons.Filled.Share, contentDescription = "Netzwerkfreigabe") }
                 IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Papierkorb") }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Einstellungen") }
             },
             colors = TopAppBarDefaults.topAppBarColors(),
         )
@@ -310,6 +371,29 @@ private fun BrowserTopBar(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchTopBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    TopAppBar(
+        title = {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                placeholder = { Text("Dateien suchen…") },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+        },
+        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Suche schließen") } },
+    )
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -364,9 +448,11 @@ private fun FileRow(
     onShare: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onExtract: () -> Unit,
+    subtitleOverride: String? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val subtitle = if (entry.isDirectory) "Ordner" else "${formatSize(entry.sizeBytes)} · ${DateFormat.getDateInstance().format(Date(entry.lastModifiedMillis))}"
+    val subtitle = subtitleOverride
+        ?: if (entry.isDirectory) "Ordner" else "${formatSize(entry.sizeBytes)} · ${DateFormat.getDateInstance().format(Date(entry.lastModifiedMillis))}"
 
     ListItem(
         headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

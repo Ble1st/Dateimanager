@@ -19,6 +19,8 @@ data class WebDavSettings(
     val password: String,
 )
 
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 /** Persistiert die WebDAV-Server-Einstellungen. Läuft rein lokal (DataStore), das Passwort geht
  * nie über einen anderen Kanal als die WebDAV-Basic-Auth selbst. */
 class PreferencesStore(private val context: Context) {
@@ -27,6 +29,15 @@ class PreferencesStore(private val context: Context) {
         val PORT = intPreferencesKey("webdav_port")
         val USERNAME = stringPreferencesKey("webdav_username")
         val PASSWORD = stringPreferencesKey("webdav_password")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
+        prefs[Keys.THEME_MODE]?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() } ?: ThemeMode.SYSTEM
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     val webDavSettings: Flow<WebDavSettings> = context.dataStore.data.map { prefs ->

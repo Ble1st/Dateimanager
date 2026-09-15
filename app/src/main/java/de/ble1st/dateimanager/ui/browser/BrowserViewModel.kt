@@ -10,12 +10,17 @@ import androidx.lifecycle.viewModelScope
 import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.data.ArchiveType
 import de.ble1st.dateimanager.data.FileEntry
+import de.ble1st.dateimanager.data.FileSizeCalculator
 import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.StorageRoots
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class ClipboardState(val files: List<File>, val cut: Boolean)
@@ -24,16 +29,25 @@ sealed class OperationStatus {
     data class Running(val label: String, val currentName: String) : OperationStatus()
 }
 
+data class SearchState(
+    val active: Boolean = false,
+    val query: String = "",
+    val running: Boolean = false,
+    val results: List<FileEntry> = emptyList(),
+)
+
 data class BrowserUiState(
     val hasFullAccess: Boolean = false,
     val roots: List<StorageRoot> = emptyList(),
     val currentRoot: StorageRoot? = null,
     val currentDir: File? = null,
     val entries: List<FileEntry> = emptyList(),
+    val folderSizes: Map<String, Long> = emptyMap(),
     val selection: Set<File> = emptySet(),
     val clipboard: ClipboardState? = null,
     val isLoading: Boolean = false,
     val operation: OperationStatus? = null,
+    val search: SearchState = SearchState(),
     val message: String? = null,
 ) {
     /** Pfadstücke zwischen Volume-Wurzel und aktuellem Ordner, für die Breadcrumb-Leiste. */
@@ -57,6 +71,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
+
+    private val folderSizeCache = mutableMapOf<String, Long>()
+    private var searchJob: Job? = null
 
     fun onPermissionChecked() {
         val granted = hasFullAccess()
@@ -89,6 +106,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             entries = entries,
             selection = emptySet(),
         )
+        computeFolderSizes(entries)
     }
 
     fun navigateInto(entry: FileEntry) {
@@ -114,7 +132,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun refresh() {
         val state = _uiState.value
         val dir = state.currentDir ?: return
-        _uiState.value = state.copy(entries = app.fileRepository.listDirectory(dir))
+        val entries = app.fileRepository.listDirectory(dir)
+        _uiState.value = state.copy(entries = entries)
+        computeFolderSizes(entries)
+    }
+
+    /** Berechnet die Ordnergrößen der aktuellen Ansicht im Hintergrund nach und nach, statt das
+     * Listing selbst darauf warten zu lassen – eine rekursive Größenermittlung kann bei großen
+     * Ordnern spürbar dauern, die Namen/Anzahl sollen aber sofort sichtbar sein. */
+    private fun computeFolderSizes(entries: List<FileEntry>) {
+        val missing = entries.filter { it.isDirectory && it.file.absolutePath !in folderSizeCache }
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            for (entry in missing) {
+                val size = withContext(Dispatchers.IO) { FileSizeCalculator.sizeOf(entry.file) }
+                folderSizeCache[entry.file.absolutePath] = size
+                _uiState.value = _uiState.value.copy(folderSizes = folderSizeCache.toMap())
+            }
+        }
     }
 
     fun toggleSelection(entry: FileEntry) {
@@ -129,6 +164,40 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun consumeMessage() {
         _uiState.value = _uiState.value.copy(message = null)
+    }
+
+    fun openSearch() {
+        _uiState.value = _uiState.value.copy(search = SearchState(active = true))
+    }
+
+    fun closeSearch() {
+        searchJob?.cancel()
+        _uiState.value = _uiState.value.copy(search = SearchState(active = false))
+    }
+
+    /** Sucht mit kurzer Verzögerung (Tippen soll nicht bei jedem Zeichen einen vollen
+     * Verzeichnisbaum-Durchlauf auslösen) rekursiv unterhalb des aktuellen Volumes. */
+    fun updateSearchQuery(query: String) {
+        searchJob?.cancel()
+        val root = _uiState.value.currentRoot?.root
+        _uiState.value = _uiState.value.copy(search = _uiState.value.search.copy(query = query, results = emptyList()))
+        if (query.isBlank() || root == null) return
+        _uiState.value = _uiState.value.copy(search = _uiState.value.search.copy(running = true))
+        searchJob = viewModelScope.launch {
+            delay(300)
+            val results = withContext(Dispatchers.Default) { app.fileRepository.search(root, query) }
+            _uiState.value = _uiState.value.copy(search = _uiState.value.search.copy(running = false, results = results))
+        }
+    }
+
+    /** Verlässt die Suche und springt in den Ordner des Treffers (bzw. hinein, falls es selbst
+     * einer ist) – das eigentliche Öffnen einer Datei entscheidet weiter die aufrufende
+     * Compose-Seite genau wie bei einem normalen Listeneintrag. */
+    fun revealSearchResult(entry: FileEntry) {
+        val root = _uiState.value.currentRoot ?: return
+        val dir = if (entry.isDirectory) entry.file else entry.file.parentFile ?: return
+        navigateTo(root, dir)
+        closeSearch()
     }
 
     fun createFolder(name: String) = runFileOp("Ordner wird erstellt") {
@@ -155,7 +224,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val selected = state.selection.toList()
         if (selected.isEmpty()) return
-        runFileOp("Wird in den Papierkorb verschoben") {
+        runBackgroundFileOp("Wird in den Papierkorb verschoben") {
             app.fileRepository.deleteToTrash(selected, state.roots)
                 .onFailure { setMessage(it.message ?: "Fehler") }
             _uiState.value = _uiState.value.copy(selection = emptySet())
@@ -179,7 +248,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val clipboard = state.clipboard ?: return
         val destination = state.currentDir ?: return
-        runFileOp(if (clipboard.cut) "Wird verschoben" else "Wird kopiert") {
+        runBackgroundFileOp(if (clipboard.cut) "Wird verschoben" else "Wird kopiert") {
             val result = if (clipboard.cut) {
                 app.fileRepository.move(clipboard.files, destination) { reportProgress("Wird verschoben", it) }
             } else {
@@ -194,7 +263,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun extractArchive(entry: FileEntry) {
         val destination = _uiState.value.currentDir ?: return
         val targetDir = File(destination, entry.file.nameWithoutExtension)
-        runFileOp("Wird entpackt") {
+        runBackgroundFileOp("Wird entpackt") {
             app.archiveManager.extract(entry.file, targetDir) { name -> reportName("Wird entpackt", name) }
                 .onFailure { setMessage(it.message ?: "Entpacken fehlgeschlagen") }
             refresh()
@@ -212,7 +281,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             ArchiveType.RAR -> "rar"
         }
         val target = File(destination, if (archiveName.endsWith(".$extension")) archiveName else "$archiveName.$extension")
-        runFileOp("Wird gepackt") {
+        runBackgroundFileOp("Wird gepackt") {
             app.archiveManager.compress(selected, target, type) { name -> reportName("Wird gepackt", name) }
                 .onFailure { setMessage(it.message ?: "Packen fehlgeschlagen") }
             _uiState.value = _uiState.value.copy(selection = emptySet())
@@ -251,6 +320,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun reportName(label: String, name: String) {
         _uiState.value = _uiState.value.copy(operation = OperationStatus.Running(label, name))
+        de.ble1st.dateimanager.data.FileOperationService.updateProgress(getApplication(), label, name)
     }
 
     private fun setMessage(message: String) {
@@ -262,6 +332,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             block()
             _uiState.value = _uiState.value.copy(operation = null)
+        }
+    }
+
+    /** Wie [runFileOp], hängt die eigentliche Arbeit aber an [DateimanagerApp.applicationScope]
+     * statt an viewModelScope und umrahmt sie mit einem kurzlebigen Vordergrunddienst
+     * ([de.ble1st.dateimanager.data.FileOperationService]) – für potenziell lang laufende
+     * Operationen (Kopieren/Verschieben/Packen/Entpacken), die nicht abbrechen sollen, nur weil der
+     * Nutzer währenddessen die App in den Hintergrund schickt und die Activity zerstört wird. */
+    private fun runBackgroundFileOp(label: String, block: suspend () -> Unit) {
+        _uiState.value = _uiState.value.copy(operation = OperationStatus.Running(label, ""))
+        val context = getApplication<Application>()
+        de.ble1st.dateimanager.data.FileOperationService.start(context, label)
+        app.applicationScope.launch {
+            try {
+                block()
+            } finally {
+                _uiState.value = _uiState.value.copy(operation = null)
+                de.ble1st.dateimanager.data.FileOperationService.stop(context)
+            }
         }
     }
 }
