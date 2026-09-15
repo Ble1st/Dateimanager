@@ -45,3 +45,33 @@ enum class ArchiveType {
  * gibt es keine freie Bibliothek, die RAR-Archive schreiben kann (siehe [de.ble1st.dateimanager.data.ArchiveManager]). */
 val ArchiveType.canCreate: Boolean
     get() = this != ArchiveType.RAR
+
+/** Interne Ansicht statt eines externen "Öffnen mit"-Intents – für die Dateitypen, für die dieser
+ * Dateimanager einen eigenen Betrachter/Editor mitbringt. */
+enum class ViewerType {
+    TEXT, IMAGE, VIDEO;
+
+    companion object {
+        private val TEXT_EXTENSIONS = setOf(
+            "txt", "md", "markdown", "json", "xml", "csv", "log", "kt", "kts", "java",
+            "py", "js", "ts", "html", "htm", "css", "yaml", "yml", "sh", "ini", "conf",
+            "gradle", "properties", "toml", "c", "cpp", "h", "hpp",
+        )
+        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
+        private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "avi", "mov", "m4v")
+
+        fun fromExtension(extension: String): ViewerType? = when (extension.lowercase()) {
+            in TEXT_EXTENSIONS -> TEXT
+            in IMAGE_EXTENSIONS -> IMAGE
+            in VIDEO_EXTENSIONS -> VIDEO
+            else -> null
+        }
+    }
+}
+
+val FileEntry.viewerType: ViewerType?
+    get() = if (isDirectory) null else ViewerType.fromExtension(extension)
+
+/** Ob eine .md/.markdown-Datei ist – der Texteditor bietet dafür zusätzlich eine Vorschau an. */
+val FileEntry.isMarkdown: Boolean
+    get() = extension == "md" || extension == "markdown"

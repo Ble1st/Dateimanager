@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import de.ble1st.dateimanager.data.FileEntry
+import de.ble1st.dateimanager.data.viewerType
 import de.ble1st.dateimanager.ui.common.CompressDialog
 import de.ble1st.dateimanager.ui.common.ConfirmDialog
 import de.ble1st.dateimanager.ui.common.ProgressDialog
@@ -88,6 +89,7 @@ fun BrowserScreen(
     viewModel: BrowserViewModel,
     onOpenTrash: () -> Unit,
     onOpenSharing: () -> Unit,
+    onOpenViewer: (FileEntry) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -199,6 +201,7 @@ fun BrowserScreen(
                                 when {
                                     state.selection.isNotEmpty() -> viewModel.toggleSelection(entry)
                                     entry.isDirectory -> viewModel.navigateInto(entry)
+                                    entry.viewerType != null -> onOpenViewer(entry)
                                     else -> context.startActivity(viewModel.openIntentFor(entry))
                                 }
                             },
