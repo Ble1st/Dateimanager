@@ -40,6 +40,25 @@
             </intent-filter>
         </activity>
 
+        <!-- Nimmt Dateien entgegen, die andere Apps über "Teilen" schicken, und legt sie im
+             Download-Ordner ab (Gegenstück zum "Teilen" aus dem Dateimanager heraus). -->
+        <activity
+            android:name=".ui.share.ShareImportActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Dateimanager">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".webdav.WebDavForegroundService"
             android:exported="false"

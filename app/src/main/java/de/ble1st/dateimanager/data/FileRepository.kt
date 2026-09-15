@@ -130,7 +130,9 @@ class FileRepository(private val trashManager: TrashManager) {
         }
     }
 
-    private fun uniqueDestination(destinationDir: File, name: String): File {
+    /** Auch von außerhalb genutzt (siehe `ShareImportViewModel`), um für per Teilen-Funktion
+     * empfangene Dateien dieselbe Kollisionsvermeidung zu bekommen wie beim Kopieren im Browser. */
+    internal fun uniqueDestination(destinationDir: File, name: String): File {
         var candidate = File(destinationDir, name)
         if (!candidate.exists()) return candidate
         val dotIndex = name.lastIndexOf('.')
