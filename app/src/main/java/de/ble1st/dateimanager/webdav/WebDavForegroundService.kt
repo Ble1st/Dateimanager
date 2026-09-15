@@ -13,6 +13,9 @@ import androidx.core.app.NotificationCompat
 import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.R
 import de.ble1st.dateimanager.data.StorageRoots
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Hält den [WebDavServer] am Leben, solange die Freigabe aktiv ist – ein reiner Hintergrund-
@@ -60,6 +63,7 @@ class WebDavForegroundService : Service() {
             return
         }
         startForeground(NOTIFICATION_ID, buildNotification(port))
+        _isRunning.value = true
     }
 
     private fun stopServer() {
@@ -67,11 +71,13 @@ class WebDavForegroundService : Service() {
         server = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+        _isRunning.value = false
     }
 
     override fun onDestroy() {
         server?.stop()
         server = null
+        _isRunning.value = false
         super.onDestroy()
     }
 
@@ -112,6 +118,13 @@ class WebDavForegroundService : Service() {
         const val EXTRA_PORT = "port"
         const val EXTRA_USERNAME = "username"
         const val EXTRA_PASSWORD = "password"
+
+        // Prozessweiter, tatsächlicher Laufzustand des Servers – bewusst NICHT aus der
+        // gespeicherten "enabled"-Einstellung abgeleitet, damit die Freigabe niemals von selbst
+        // (App-Start, Bildschirm erneut öffnen, Prozess-Neustart) wieder anläuft, sondern nur durch
+        // den expliziten Schalter in der App.
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         fun startIntent(context: android.content.Context, port: Int, username: String, password: String): Intent =
             Intent(context, WebDavForegroundService::class.java)

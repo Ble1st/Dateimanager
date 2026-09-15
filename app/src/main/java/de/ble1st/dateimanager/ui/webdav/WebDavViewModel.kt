@@ -27,7 +27,14 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             app.preferencesStore.webDavSettings.collect { settings ->
                 _uiState.value = _uiState.value.copy(settings = settings)
-                if (settings.enabled && !_uiState.value.running) startService(settings)
+            }
+        }
+        viewModelScope.launch {
+            // Der tatsächliche Laufzustand kommt ausschließlich vom Dienst selbst – die
+            // gespeicherte "enabled"-Einstellung wird hier bewusst NICHT zum automatischen
+            // (Wieder-)Starten benutzt, die Freigabe soll nur per Schalter in der App an-/ausgehen.
+            WebDavForegroundService.isRunning.collect { running ->
+                _uiState.value = _uiState.value.copy(running = running)
             }
         }
         _uiState.value = _uiState.value.copy(localAddress = NetworkUtils.findLocalIpAddress())
@@ -35,11 +42,8 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setRunning(running: Boolean) {
         viewModelScope.launch {
-            // Nur die Einstellung schreiben – der collect()-Block oben startet den Dienst dann
-            // selbst anhand des neuen Flow-Werts. Würde hier zusätzlich direkt gestartet, laufen
-            // zwei parallele startService()-Aufrufe gegen denselben Port (EADDRINUSE beim Bind).
             app.preferencesStore.setEnabled(running)
-            if (!running) stopService()
+            if (running) startService(_uiState.value.settings) else stopService()
         }
     }
 
