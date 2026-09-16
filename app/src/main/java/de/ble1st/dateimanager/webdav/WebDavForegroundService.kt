@@ -12,10 +12,12 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.R
+import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.StorageRoots
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 
 /**
  * Hält den [WebDavServer] am Leben, solange die Freigabe aktiv ist – ein reiner Hintergrund-
@@ -39,15 +41,16 @@ class WebDavForegroundService : Service() {
                 val port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT
                 val username = intent?.getStringExtra(EXTRA_USERNAME) ?: ""
                 val password = intent?.getStringExtra(EXTRA_PASSWORD) ?: ""
-                startServer(port, username, password)
+                val sharedFolders = intent?.getStringArrayListExtra(EXTRA_SHARED_FOLDERS) ?: arrayListOf()
+                startServer(port, username, password, sharedFolders)
             }
         }
         return START_STICKY
     }
 
-    private fun startServer(port: Int, username: String, password: String) {
+    private fun startServer(port: Int, username: String, password: String, sharedFolderPaths: List<String>) {
         val app = application as DateimanagerApp
-        val roots = StorageRoots.list(this)
+        val roots = resolveRoots(sharedFolderPaths)
         val newServer = WebDavServer(
             roots = roots,
             trashManager = app.trashManager,
@@ -64,6 +67,28 @@ class WebDavForegroundService : Service() {
         }
         startForeground(NOTIFICATION_ID, buildNotification(port))
         _isRunning.value = true
+    }
+
+    /** Leer -> kompletter Speicher wird freigegeben (bisheriges Verhalten). Sonst wird für jeden
+     * gewählten Ordner eine eigene, synthetische [StorageRoot] gebaut – [WebDavServer] behandelt
+     * jede Wurzel ohnehin nur als benannten, in sich abgeschlossenen Teilbaum, das funktioniert
+     * für einen frei gewählten Unterordner genauso wie für ein echtes Speicher-Volume. Gleiche
+     * Ordnernamen bekommen bei Kollision einen Zähler angehängt, weil der Server Wurzeln über
+     * ihr Label auflöst ([WebDavServer.resolve]). */
+    private fun resolveRoots(sharedFolderPaths: List<String>): List<StorageRoot> {
+        if (sharedFolderPaths.isEmpty()) return StorageRoots.list(this)
+        val usedLabels = HashSet<String>()
+        return sharedFolderPaths.mapNotNull { path ->
+            val dir = File(path)
+            if (!dir.isDirectory) return@mapNotNull null
+            var label = dir.name.ifBlank { "Ordner" }
+            var suffix = 2
+            while (!usedLabels.add(label)) {
+                label = "${dir.name.ifBlank { "Ordner" }} ($suffix)"
+                suffix++
+            }
+            StorageRoot(label = label, root = dir, isRemovable = false)
+        }
     }
 
     private fun stopServer() {
@@ -118,6 +143,7 @@ class WebDavForegroundService : Service() {
         const val EXTRA_PORT = "port"
         const val EXTRA_USERNAME = "username"
         const val EXTRA_PASSWORD = "password"
+        const val EXTRA_SHARED_FOLDERS = "shared_folders"
 
         // Prozessweiter, tatsächlicher Laufzustand des Servers – bewusst NICHT aus der
         // gespeicherten "enabled"-Einstellung abgeleitet, damit die Freigabe niemals von selbst
@@ -126,11 +152,12 @@ class WebDavForegroundService : Service() {
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
-        fun startIntent(context: android.content.Context, port: Int, username: String, password: String): Intent =
+        fun startIntent(context: android.content.Context, port: Int, username: String, password: String, sharedFolders: Set<String>): Intent =
             Intent(context, WebDavForegroundService::class.java)
                 .putExtra(EXTRA_PORT, port)
                 .putExtra(EXTRA_USERNAME, username)
                 .putExtra(EXTRA_PASSWORD, password)
+                .putStringArrayListExtra(EXTRA_SHARED_FOLDERS, ArrayList(sharedFolders))
 
         fun stopIntent(context: android.content.Context): Intent =
             Intent(context, WebDavForegroundService::class.java).setAction(ACTION_STOP)

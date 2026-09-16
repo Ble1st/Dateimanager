@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.ble1st.dateimanager.DateimanagerApp
+import de.ble1st.dateimanager.data.StorageRoot
+import de.ble1st.dateimanager.data.StorageRoots
 import de.ble1st.dateimanager.data.WebDavSettings
 import de.ble1st.dateimanager.webdav.NetworkUtils
 import de.ble1st.dateimanager.webdav.WebDavForegroundService
@@ -11,11 +13,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class WebDavUiState(
     val settings: WebDavSettings = WebDavSettings(enabled = false, port = 0, username = "", password = ""),
     val running: Boolean = false,
     val localAddress: String? = null,
+    val folderPicker: FolderPickerState? = null,
+)
+
+/** Zustand des einfachen Ordner-Auswahldialogs für die Freigabe-Umfang-Funktion – bewusst kein
+ * Wiederverwenden von [de.ble1st.dateimanager.ui.browser.BrowserViewModel], das trägt Auswahl-
+ * /Zwischenablage-/Suchlogik mit sich, die hier nicht gebraucht wird. */
+data class FolderPickerState(
+    val root: StorageRoot,
+    val currentDir: File,
+    val subfolders: List<File>,
 )
 
 class WebDavViewModel(application: Application) : AndroidViewModel(application) {
@@ -58,9 +71,68 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun addSharedFolder(path: String) {
+        viewModelScope.launch {
+            val updated = _uiState.value.settings.sharedFolders + path
+            app.preferencesStore.setSharedFolders(updated)
+            restartIfRunning(updated)
+        }
+    }
+
+    fun removeSharedFolder(path: String) {
+        viewModelScope.launch {
+            val updated = _uiState.value.settings.sharedFolders - path
+            app.preferencesStore.setSharedFolders(updated)
+            restartIfRunning(updated)
+        }
+    }
+
+    private fun restartIfRunning(sharedFolders: Set<String>) {
+        if (!_uiState.value.running) return
+        stopService()
+        startService(_uiState.value.settings.copy(sharedFolders = sharedFolders))
+    }
+
+    fun openFolderPicker() {
+        val root = StorageRoots.list(getApplication()).firstOrNull() ?: return
+        pickerNavigateTo(root, root.root)
+    }
+
+    fun pickerNavigateInto(dir: File) {
+        val root = _uiState.value.folderPicker?.root ?: return
+        pickerNavigateTo(root, dir)
+    }
+
+    /** true = konnte nach oben navigieren, false = war schon an der Volume-Wurzel. */
+    fun pickerNavigateUp(): Boolean {
+        val picker = _uiState.value.folderPicker ?: return false
+        if (picker.currentDir.absolutePath == picker.root.root.absolutePath) return false
+        val parent = picker.currentDir.parentFile ?: return false
+        pickerNavigateTo(picker.root, parent)
+        return true
+    }
+
+    private fun pickerNavigateTo(root: StorageRoot, dir: File) {
+        val subfolders = dir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        _uiState.value = _uiState.value.copy(folderPicker = FolderPickerState(root, dir, subfolders))
+    }
+
+    fun pickerConfirmCurrentFolder() {
+        val picker = _uiState.value.folderPicker ?: return
+        addSharedFolder(picker.currentDir.absolutePath)
+        closeFolderPicker()
+    }
+
+    fun closeFolderPicker() {
+        _uiState.value = _uiState.value.copy(folderPicker = null)
+    }
+
     private fun startService(settings: WebDavSettings) {
         val context = getApplication<Application>()
-        context.startService(WebDavForegroundService.startIntent(context, settings.port, settings.username, settings.password))
+        context.startService(
+            WebDavForegroundService.startIntent(context, settings.port, settings.username, settings.password, settings.sharedFolders),
+        )
         _uiState.value = _uiState.value.copy(running = true)
     }
 

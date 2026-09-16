@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -17,6 +18,11 @@ data class WebDavSettings(
     val port: Int,
     val username: String,
     val password: String,
+    // Leer = kompletter Speicher wird freigegeben (bisheriges Verhalten, abwärtskompatibel).
+    // Nicht leer = nur diese absoluten Ordnerpfade werden als WebDAV-Wurzeln exponiert – die
+    // GrapheneOS-inspirierte Idee dahinter: die Freigabe soll standardmäßig nicht mehr Zugriff
+    // gewähren als der Nutzer explizit ausgewählt hat, statt immer den ganzen internen Speicher.
+    val sharedFolders: Set<String> = emptySet(),
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -29,6 +35,7 @@ class PreferencesStore(private val context: Context) {
         val PORT = intPreferencesKey("webdav_port")
         val USERNAME = stringPreferencesKey("webdav_username")
         val PASSWORD = stringPreferencesKey("webdav_password")
+        val SHARED_FOLDERS = stringSetPreferencesKey("webdav_shared_folders")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -48,6 +55,7 @@ class PreferencesStore(private val context: Context) {
             // Nur ein Platzhalter für den kurzen Moment vor dem ersten ensureDefaults()-Lauf beim
             // App-Start (siehe DateimanagerApp) – niemals das tatsächlich genutzte Passwort.
             password = prefs[Keys.PASSWORD] ?: "",
+            sharedFolders = prefs[Keys.SHARED_FOLDERS] ?: emptySet(),
         )
     }
 
@@ -72,6 +80,10 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.USERNAME] = username
             prefs[Keys.PASSWORD] = password
         }
+    }
+
+    suspend fun setSharedFolders(paths: Set<String>) {
+        context.dataStore.edit { it[Keys.SHARED_FOLDERS] = paths }
     }
 
     companion object {
