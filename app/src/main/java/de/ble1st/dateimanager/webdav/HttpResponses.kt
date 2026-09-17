@@ -9,8 +9,9 @@ object HttpResponses {
     private val STATUS_TEXT = mapOf(
         200 to "OK", 201 to "Created", 204 to "No Content", 207 to "Multi-Status",
         400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found",
-        405 to "Method Not Allowed", 409 to "Conflict", 412 to "Precondition Failed",
-        500 to "Internal Server Error",
+        405 to "Method Not Allowed", 409 to "Conflict", 411 to "Length Required",
+        412 to "Precondition Failed", 429 to "Too Many Requests",
+        500 to "Internal Server Error", 501 to "Not Implemented",
     )
 
     fun send(output: OutputStream, status: Int, headers: Map<String, String>, body: ByteArray) {

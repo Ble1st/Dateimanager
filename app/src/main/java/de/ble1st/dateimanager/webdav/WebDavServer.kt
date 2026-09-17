@@ -44,6 +44,7 @@ class WebDavServer(
     private var serverSocket: ServerSocket? = null
     private val running = AtomicBoolean(false)
     private val pool = Executors.newCachedThreadPool()
+    private val authAttempts = AuthAttemptTracker()
 
     fun start() {
         if (running.getAndSet(true)) return
@@ -75,11 +76,20 @@ class WebDavServer(
     private fun handleClient(socket: Socket) {
         socket.use { s ->
             try {
+                // Verhindert Slowloris-artige Ressourcenerschöpfung: eine geöffnete, aber inaktive
+                // Verbindung blockiert sonst unbegrenzt einen Thread aus dem CachedThreadPool.
+                s.soTimeout = SOCKET_TIMEOUT_MS
+                val clientId = s.inetAddress?.hostAddress ?: "unbekannt"
                 val input = BufferedInputStream(s.getInputStream(), 16 * 1024)
                 val output = s.getOutputStream()
                 val reader = HttpLineReader(input)
 
-                val requestLine = reader.readLine() ?: return
+                val requestLine = try {
+                    reader.readLine() ?: return
+                } catch (e: HttpLineTooLongException) {
+                    HttpResponses.send(output, 400, emptyMap(), ByteArray(0))
+                    return
+                }
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
                 val method = parts[0]
@@ -87,17 +97,28 @@ class WebDavServer(
 
                 val headers = HashMap<String, String>()
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    val line = try {
+                        reader.readLine() ?: break
+                    } catch (e: HttpLineTooLongException) {
+                        HttpResponses.send(output, 400, emptyMap(), ByteArray(0))
+                        return
+                    }
                     if (line.isEmpty()) break
                     val idx = line.indexOf(':')
                     if (idx <= 0) continue
                     headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
                 }
 
+                if (authAttempts.isBlocked(clientId)) {
+                    HttpResponses.send(output, 429, mapOf("Retry-After" to (AuthAttemptTracker.BLOCK_DURATION_MS / 1000).toString()), ByteArray(0))
+                    return
+                }
                 if (!isAuthorized(headers["authorization"])) {
+                    authAttempts.recordFailure(clientId)
                     HttpResponses.sendUnauthorized(output)
                     return
                 }
+                authAttempts.recordSuccess(clientId)
 
                 val request = WebDavRequest(method, rawPath, headers, input)
                 dispatch(request, output)
@@ -182,9 +203,18 @@ class WebDavServer(
 
     private fun handlePut(request: WebDavRequest, output: OutputStream) {
         val file = resolve(request.path) ?: return HttpResponses.send(output, 403, emptyMap(), ByteArray(0))
+        val length = request.headers["content-length"]?.toLongOrNull()
+        if (length == null) {
+            // Ohne Content-Length wüssten wir nicht, wie viele Bytes zum Body gehören. Bisher wurde
+            // hier stillschweigend length=0 angenommen – bei einem Chunked-Encoding-Client (das
+            // dieser Server nicht unterstützt) entstand so eine leere Datei statt eines Fehlers
+            // (stiller Datenverlust). Lieber ein klarer Fehler als falsche Daten.
+            val isChunked = request.headers["transfer-encoding"]?.lowercase()?.contains("chunked") == true
+            HttpResponses.send(output, if (isChunked) 501 else 411, emptyMap(), ByteArray(0))
+            return
+        }
         val existedBefore = file.exists()
         file.parentFile?.mkdirs()
-        val length = request.headers["content-length"]?.toLongOrNull() ?: 0L
         HttpResponses.receiveToFile(request.body, length, file)
         HttpResponses.send(output, if (existedBefore) 204 else 201, emptyMap(), ByteArray(0))
     }
@@ -298,6 +328,9 @@ class WebDavServer(
         private const val TAG = "WebDavServer"
         private const val ALLOWED_METHODS = "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, PROPFIND, MOVE, COPY, LOCK, UNLOCK"
 
+        /** Timeout für inaktive Verbindungen (Slowloris-Schutz), siehe [handleClient]. */
+        private const val SOCKET_TIMEOUT_MS = 30_000
+
         fun encodeSegment(segment: String): String =
             URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
 
@@ -317,4 +350,43 @@ class WebDavRequest(
 ) {
     /** Der Pfadanteil der Request-URL ohne führenden/folgenden Slash und ohne Query-String. */
     val path: String = rawPath.substringBefore('?').trim('/')
+}
+
+/**
+ * Einfaches Rate-Limiting gegen Brute-Force auf die Basic-Auth: nach [MAX_FAILED_ATTEMPTS]
+ * fehlgeschlagenen Versuchen in Folge wird die anfragende IP-Adresse für [BLOCK_DURATION_MS]
+ * gesperrt. Bewusst simpel (kein Sliding-Window, kein persistenter Zustand über Prozessneustarts
+ * hinweg) – für ein Heimnetz-Gerät reicht das, um automatisiertes Durchprobieren spürbar
+ * auszubremsen, ohne den Server komplex zu machen.
+ */
+internal class AuthAttemptTracker {
+    private data class State(var failures: Int = 0, var blockedUntil: Long = 0L)
+
+    private val states = java.util.concurrent.ConcurrentHashMap<String, State>()
+
+    @Synchronized
+    fun isBlocked(clientId: String): Boolean {
+        val state = states[clientId] ?: return false
+        return System.currentTimeMillis() < state.blockedUntil
+    }
+
+    @Synchronized
+    fun recordFailure(clientId: String) {
+        val state = states.getOrPut(clientId) { State() }
+        state.failures++
+        if (state.failures >= MAX_FAILED_ATTEMPTS) {
+            state.blockedUntil = System.currentTimeMillis() + BLOCK_DURATION_MS
+            state.failures = 0
+        }
+    }
+
+    @Synchronized
+    fun recordSuccess(clientId: String) {
+        states.remove(clientId)
+    }
+
+    companion object {
+        const val MAX_FAILED_ATTEMPTS = 5
+        const val BLOCK_DURATION_MS = 30_000L
+    }
 }

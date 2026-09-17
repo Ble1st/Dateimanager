@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlin.random.Random
+import java.security.SecureRandom
 
 private val Context.dataStore by preferencesDataStore(name = "dateimanager_settings")
 
@@ -91,9 +91,15 @@ class PreferencesStore(private val context: Context) {
         const val DEFAULT_USERNAME = "dateimanager"
 
         // Kein festes Standardpasswort ("admin", "1234") – wer den Server nie konfiguriert, soll
-        // trotzdem kein Allerwelts-Passwort im lokalen Netz stehen haben.
-        private fun generateRandomPassword(): String = (1..8)
-            .map { "abcdefghijkmnpqrstuvwxyz23456789"[Random.nextInt(32)] }
+        // trotzdem kein Allerwelts-Passwort im lokalen Netz stehen haben. SecureRandom statt
+        // kotlin.random.Random (nicht kryptographisch) und 16 statt 8 Zeichen für spürbar mehr
+        // Entropie (~78 statt ~40 Bit bei 32 möglichen Zeichen je Position).
+        private val PASSWORD_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
+        private const val PASSWORD_LENGTH = 16
+        private val secureRandom = SecureRandom()
+
+        private fun generateRandomPassword(): String = (1..PASSWORD_LENGTH)
+            .map { PASSWORD_ALPHABET[secureRandom.nextInt(PASSWORD_ALPHABET.length)] }
             .joinToString("")
     }
 }

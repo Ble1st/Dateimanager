@@ -151,21 +151,53 @@ class FileRepository(private val trashManager: TrashManager) {
     }
 
     /** Auch von außerhalb genutzt (siehe `ShareImportViewModel`), um für per Teilen-Funktion
-     * empfangene Dateien dieselbe Kollisionsvermeidung zu bekommen wie beim Kopieren im Browser. */
+     * empfangene Dateien dieselbe Kollisionsvermeidung zu bekommen wie beim Kopieren im Browser.
+     * [name] kann aus einer nicht vertrauenswürdigen Quelle stammen (fremder Content-Provider bei
+     * "Teilen") – deshalb wird er zunächst auf einen sicheren Basisnamen reduziert und das Ergebnis
+     * zusätzlich per canonical-path-Vergleich gegen [destinationDir] abgesichert, bevor irgendetwas
+     * geschrieben wird (Path-Traversal-Schutz, z. B. gegen "../../etc/irgendwas" oder ".."). */
     internal fun uniqueDestination(destinationDir: File, name: String): File {
-        var candidate = File(destinationDir, name)
+        val safeName = sanitizeFileName(name)
+        var candidate = resolveWithin(destinationDir, safeName)
         if (!candidate.exists()) return candidate
-        val dotIndex = name.lastIndexOf('.')
+        val dotIndex = safeName.lastIndexOf('.')
         val hasExtension = dotIndex > 0
-        val base = if (hasExtension) name.substring(0, dotIndex) else name
-        val ext = if (hasExtension) name.substring(dotIndex) else ""
+        val base = if (hasExtension) safeName.substring(0, dotIndex) else safeName
+        val ext = if (hasExtension) safeName.substring(dotIndex) else ""
         var counter = 1
         while (candidate.exists()) {
             counter++
             val suffix = if (counter == 2) " (Kopie)" else " (Kopie $counter)"
-            candidate = File(destinationDir, "$base$suffix$ext")
+            candidate = resolveWithin(destinationDir, "$base$suffix$ext")
         }
         return candidate
+    }
+
+    /** Reduziert einen Dateinamen auf seinen Basisnamen (keine Pfadanteile wie "/" oder "..") und
+     * entfernt Steuerzeichen. Bleibt danach nichts Sinnvolles übrig, wird ein Fallback-Name erzeugt,
+     * statt eine leere oder rein aus "." bestehende Zeichenkette weiterzureichen. */
+    private fun sanitizeFileName(rawName: String): String {
+        val baseName = File(rawName).name
+        val cleaned = baseName.filter { it.code >= 0x20 && it.code != 0x7f }.trim()
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") {
+            "datei_${System.currentTimeMillis()}"
+        } else {
+            cleaned
+        }
+    }
+
+    /** Baut ein [File] aus [destinationDir] und [name] und stellt per canonical-path-Vergleich
+     * sicher, dass es garantiert innerhalb von [destinationDir] liegt – dieselbe Absicherung wie
+     * [ArchiveManager]s "safeTarget" beim Entpacken, hier für Namen aus nicht vertrauenswürdigen
+     * Quellen (z. B. "Teilen"-Intents). */
+    private fun resolveWithin(destinationDir: File, name: String): File {
+        val target = File(destinationDir, name)
+        val destCanonical = destinationDir.canonicalFile
+        val targetCanonical = target.canonicalFile
+        if (targetCanonical != destCanonical && !targetCanonical.path.startsWith(destCanonical.path + File.separator)) {
+            throw SecurityException("Ungültiger Zielname: \"$name\"")
+        }
+        return target
     }
 
     private fun copyRecursive(source: File, destination: File) {

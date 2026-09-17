@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.data
 
+import com.github.junrar.Archive
 import com.github.junrar.Junrar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,9 +10,40 @@ import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+
+/** Obergrenze für die insgesamt entpackte Größe je Extract-Vorgang – unabhängig vom
+ * Kompressionsverhältnis ein zusätzliches Netz gegen sehr große, aber realistisch komprimierte
+ * Archive, die den Speicher trotzdem sprengen würden. */
+private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 2L * 1024 * 1024 * 1024 // 2 GiB
+
+/** Ab diesem Vielfachen der Archivgröße auf der Platte gilt ein Archiv als verdächtige "Zip-Bombe". */
+private const val MAX_COMPRESSION_RATIO = 100L
+
+/**
+ * Wächter gegen Zip-Bomben: bricht das Entpacken ab, sobald entweder die absolute entpackte
+ * Gesamtgröße oder das Verhältnis zur komprimierten Archivgröße auf der Platte ein sinnvolles Maß
+ * übersteigt. Zählt tatsächlich geschriebene Bytes statt sich auf (bei manchen Formaten unsichere
+ * oder fälschbare) im Archiv deklarierte Größenangaben zu verlassen.
+ */
+internal class ExtractionGuard(
+    archiveSizeOnDisk: Long,
+    private val maxTotalBytes: Long = MAX_TOTAL_UNCOMPRESSED_BYTES,
+    maxRatio: Long = MAX_COMPRESSION_RATIO,
+) {
+    private var totalWritten = 0L
+    private val maxRatioBytes = maxOf(archiveSizeOnDisk, 1L) * maxRatio
+
+    fun track(writtenBytes: Long) {
+        totalWritten += writtenBytes
+        if (totalWritten > maxTotalBytes || totalWritten > maxRatioBytes) {
+            throw IOException("Archiv abgebrochen: die entpackte Größe übersteigt das erwartete Maß (möglicher Zip-Bomb-Schutz ausgelöst)")
+        }
+    }
+}
 
 /**
  * Packen/Entpacken von Archiven. ZIP und 7z können in beide Richtungen (beides offene, freie
@@ -64,6 +96,7 @@ class ArchiveManager {
     // ---- ZIP ----
 
     private fun extractZip(archive: File, destinationDir: File, onEntry: (String) -> Unit) {
+        val guard = ExtractionGuard(archive.length())
         ZipInputStream(archive.inputStream().buffered()).use { zip ->
             var entry: ZipEntry? = zip.nextEntry
             while (entry != null) {
@@ -73,7 +106,7 @@ class ArchiveManager {
                     target.mkdirs()
                 } else {
                     target.parentFile?.mkdirs()
-                    target.outputStream().use { out -> zip.copyTo(out) }
+                    target.outputStream().use { out -> copyGuarded(zip, out, guard) }
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
@@ -105,6 +138,7 @@ class ArchiveManager {
     // ---- 7z (Apache Commons Compress + XZ/LZMA2) ----
 
     private fun extractSevenZip(archive: File, destinationDir: File, onEntry: (String) -> Unit) {
+        val guard = ExtractionGuard(archive.length())
         SevenZFile.builder().setFile(archive).get().use { sevenZ ->
             var entry: SevenZArchiveEntry? = sevenZ.nextEntry
             while (entry != null) {
@@ -119,6 +153,7 @@ class ArchiveManager {
                         var read = sevenZ.read(buffer)
                         while (read >= 0) {
                             out.write(buffer, 0, read)
+                            guard.track(read.toLong())
                             read = sevenZ.read(buffer)
                         }
                     }
@@ -162,7 +197,31 @@ class ArchiveManager {
 
     private fun extractRar(archive: File, destinationDir: File, onEntry: (String) -> Unit) {
         onEntry(archive.name)
+        // Anders als bei ZIP/7z läuft der eigentliche Entpackvorgang über Junrars fertige
+        // extract()-Funktion, die keine Zwischenhaken pro gelesenem Byte bietet. Deshalb wird hier
+        // vorab über die im Archiv deklarierten Kopfzeilen (fullUnpackSize je Eintrag) geprüft, ohne
+        // die eigentliche Entpacklogik (inkl. ihres bestehenden Zip-Slip-Schutzes) anzufassen.
+        val guard = ExtractionGuard(archive.length())
+        Archive(archive).use { rar ->
+            var header = rar.nextFileHeader()
+            while (header != null) {
+                if (!header.isDirectory) guard.track(header.fullUnpackSize)
+                header = rar.nextFileHeader()
+            }
+        }
         Junrar.extract(archive, destinationDir)
+    }
+
+    /** Kopiert [input] nach [output] und lässt [guard] laufend die tatsächlich geschriebenen Bytes
+     * gegenprüfen – bricht bei Verdacht auf eine Zip-Bombe mitten im Kopieren ab. */
+    private fun copyGuarded(input: java.io.InputStream, output: java.io.OutputStream, guard: ExtractionGuard) {
+        val buffer = ByteArray(64 * 1024)
+        var read = input.read(buffer)
+        while (read >= 0) {
+            output.write(buffer, 0, read)
+            guard.track(read.toLong())
+            read = input.read(buffer)
+        }
     }
 
     private fun safeTarget(destinationDir: File, entryName: String): File {
