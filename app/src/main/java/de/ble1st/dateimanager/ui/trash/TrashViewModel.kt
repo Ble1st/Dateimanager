@@ -28,14 +28,19 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val roots = StorageRoots.list(getApplication())
             val entries = withContext(Dispatchers.IO) { app.trashManager.listAll(roots) }
-            _uiState.value = _uiState.value.copy(entries = entries)
+            val notice = app.trashManager.consumeRecoveryNotice()
+            _uiState.value = _uiState.value.copy(entries = entries, message = notice ?: _uiState.value.message)
         }
     }
 
     fun restore(root: StorageRoot, entry: TrashEntry) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { app.trashManager.restore(root, entry) }
-            result.onFailure { _uiState.value = _uiState.value.copy(message = it.message) }
+            result
+                .onSuccess { restored ->
+                    app.mediaStoreNotifier.onChanged(app.mediaStoreNotifier.snapshot(listOf(restored)))
+                }
+                .onFailure { _uiState.value = _uiState.value.copy(message = it.message) }
             refresh()
         }
     }
@@ -51,7 +56,10 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
     fun emptyAll() {
         viewModelScope.launch {
             val roots = StorageRoots.list(getApplication())
-            withContext(Dispatchers.IO) { roots.forEach { app.trashManager.emptyTrash(it) } }
+            val failure = withContext(Dispatchers.IO) {
+                roots.map { app.trashManager.emptyTrash(it) }.firstNotNullOfOrNull { it.exceptionOrNull() }
+            }
+            failure?.let { _uiState.value = _uiState.value.copy(message = it.message) }
             refresh()
         }
     }

@@ -1,6 +1,12 @@
 package de.ble1st.dateimanager.ui.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.app.ActivityCompat
+import de.ble1st.dateimanager.ui.common.ConflictDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -130,8 +136,34 @@ fun BrowserScreen(
     BackHandler(enabled = state.search.active) { viewModel.closeSearch() }
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
 
+    val activity = LocalActivity.current
+    var storagePermissionAsked by rememberSaveable { mutableStateOf(false) }
+    val storagePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        viewModel.onPermissionChecked()
+    }
+
     if (!state.hasFullAccess) {
-        PermissionRequestScreen(onGrant = { context.startActivity(viewModel.permissionRequestIntent()) })
+        PermissionRequestScreen(
+            runtimePermission = viewModel.usesRuntimeStoragePermission,
+            onGrant = {
+                if (!viewModel.usesRuntimeStoragePermission) {
+                    context.startActivity(viewModel.permissionRequestIntent())
+                } else {
+                    // Nach einer Ablehnung mit "Nicht mehr fragen" zeigt Android keinen Dialog mehr –
+                    // dann bleibt nur der Weg über die App-Einstellungen.
+                    val permanentlyDenied = storagePermissionAsked && activity != null &&
+                        BrowserViewModel.LEGACY_STORAGE_PERMISSIONS.none {
+                            ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+                        }
+                    if (permanentlyDenied) {
+                        context.startActivity(viewModel.permissionRequestIntent())
+                    } else {
+                        storagePermissionAsked = true
+                        storagePermissionLauncher.launch(BrowserViewModel.LEGACY_STORAGE_PERMISSIONS)
+                    }
+                }
+            },
+        )
         return
     }
 
@@ -238,9 +270,15 @@ fun BrowserScreen(
                     )
                 }
                 if (state.entries.isEmpty()) {
+                    val emptyText = when {
+                        state.dirProtectedAppData && state.dirUnreadable ->
+                            "Android sperrt diesen Ordner: Auf Android/data und Android/obb dürfen Dateimanager seit Android 11 nicht mehr zugreifen."
+                        state.dirUnreadable -> "Dieser Ordner kann nicht gelesen werden – der App fehlt dafür die Berechtigung."
+                        else -> "Dieser Ordner ist leer."
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         Text(
-                            "Dieser Ordner ist leer.",
+                            emptyText,
                             modifier = Modifier.padding(32.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -309,13 +347,22 @@ fun BrowserScreen(
             onDismiss = { showCompressDialog = false },
         )
     }
+    state.conflict?.let { conflict ->
+        ConflictDialog(
+            name = conflict.name,
+            isDirectory = conflict.isDirectory,
+            remaining = conflict.remaining,
+            onResolve = viewModel::resolveConflict,
+            onCancel = viewModel::cancelPaste,
+        )
+    }
     state.operation?.let { op ->
         if (op is OperationStatus.Running) ProgressDialog(label = op.label, detail = op.currentName)
     }
 }
 
 @Composable
-private fun PermissionRequestScreen(onGrant: () -> Unit) {
+private fun PermissionRequestScreen(runtimePermission: Boolean, onGrant: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -328,7 +375,11 @@ private fun PermissionRequestScreen(onGrant: () -> Unit) {
             modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
         )
         Text(
-            "Dateimanager braucht die Berechtigung \"Alle Dateien verwalten\", um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten.",
+            if (runtimePermission) {
+                "Dateimanager braucht Zugriff auf den Speicher, um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten."
+            } else {
+                "Dateimanager braucht die Berechtigung \"Alle Dateien verwalten\", um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten."
+            },
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

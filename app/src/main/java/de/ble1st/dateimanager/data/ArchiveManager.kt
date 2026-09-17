@@ -9,10 +9,14 @@ import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZMethodConfiguration
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipFile
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** Obergrenze für die insgesamt entpackte Größe je Extract-Vorgang – unabhängig vom
@@ -41,6 +45,43 @@ internal class ExtractionGuard(
         totalWritten += writtenBytes
         if (totalWritten > maxTotalBytes || totalWritten > maxRatioBytes) {
             throw IOException("Archiv abgebrochen: die entpackte Größe übersteigt das erwartete Maß (möglicher Zip-Bomb-Schutz ausgelöst)")
+        }
+    }
+}
+
+/**
+ * Dekodiert ZIP-Eintragsnamen. Ist das UTF-8-Flag gesetzt oder ein Unicode-Extrafeld vorhanden,
+ * gilt dessen Name. Sonst ist die Kodierung nicht festgelegt: Windows schreibt CP437, macOS schreibt
+ * UTF-8 ohne Flag. Deshalb wird erst strikt als UTF-8 gelesen und nur bei ungültigen Bytes auf CP437
+ * zurückgefallen. Die CP437-Tabelle ist eingebaut, weil Android den Zeichensatz nicht zusichert.
+ */
+internal object ZipEntryNames {
+    private const val CP437_HIGH =
+        "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐" +
+            "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ "
+
+    fun decode(entry: ZipArchiveEntry): String {
+        val raw = entry.rawName
+        if (entry.nameSource != ZipArchiveEntry.NameSource.NAME || raw == null) return entry.name
+        return decodeRaw(raw)
+    }
+
+    fun decodeRaw(raw: ByteArray): String = strictUtf8(raw) ?: cp437(raw)
+
+    private fun strictUtf8(raw: ByteArray): String? = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(raw))
+            .toString()
+    } catch (e: CharacterCodingException) {
+        null
+    }
+
+    internal fun cp437(raw: ByteArray): String = buildString(raw.size) {
+        for (byte in raw) {
+            val value = byte.toInt() and 0xff
+            append(if (value < 0x80) value.toChar() else CP437_HIGH[value - 0x80])
         }
     }
 }
@@ -97,19 +138,22 @@ class ArchiveManager {
 
     private fun extractZip(archive: File, destinationDir: File, onEntry: (String) -> Unit) {
         val guard = ExtractionGuard(archive.length())
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
-            var entry: ZipEntry? = zip.nextEntry
-            while (entry != null) {
-                val target = safeTarget(destinationDir, entry.name)
-                onEntry(entry.name)
+        ZipFile.builder().setFile(archive).setUseUnicodeExtraFields(true).get().use { zip ->
+            for (entry in zip.entriesInPhysicalOrder.asSequence()) {
+                val name = ZipEntryNames.decode(entry)
+                val target = safeTarget(destinationDir, name)
+                onEntry(name)
                 if (entry.isDirectory) {
                     target.mkdirs()
                 } else {
+                    if (!zip.canReadEntryData(entry)) {
+                        throw IOException("\"$name\" ist verschlüsselt oder nutzt ein nicht unterstütztes Verfahren – passwortgeschützte ZIP-Archive werden nicht unterstützt")
+                    }
                     target.parentFile?.mkdirs()
-                    target.outputStream().use { out -> copyGuarded(zip, out, guard) }
+                    zip.getInputStream(entry).use { input ->
+                        target.outputStream().use { out -> copyGuarded(input, out, guard) }
+                    }
                 }
-                zip.closeEntry()
-                entry = zip.nextEntry
             }
         }
     }

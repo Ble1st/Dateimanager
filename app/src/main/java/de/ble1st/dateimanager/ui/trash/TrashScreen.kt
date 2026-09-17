@@ -78,7 +78,11 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
                     ListItem(
                         headlineContent = { Text(entry.originalName) },
                         supportingContent = {
-                            Text("${root.label} · gelöscht am ${DateFormat.getDateTimeInstance().format(Date(entry.deletedAtMillis))}")
+                            val deleted = DateFormat.getDateTimeInstance().format(Date(entry.deletedAtMillis))
+                            Text(
+                                if (entry.originalUnknown) "${root.label} · Originalort unbekannt · $deleted"
+                                else "${root.label} · gelöscht am $deleted",
+                            )
                         },
                         trailingContent = {
                             androidx.compose.foundation.layout.Row {

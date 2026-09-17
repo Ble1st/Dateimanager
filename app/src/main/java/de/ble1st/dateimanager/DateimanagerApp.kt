@@ -3,6 +3,7 @@ package de.ble1st.dateimanager
 import android.app.Application
 import de.ble1st.dateimanager.data.ArchiveManager
 import de.ble1st.dateimanager.data.FileRepository
+import de.ble1st.dateimanager.data.MediaStoreNotifier
 import de.ble1st.dateimanager.data.PreferencesStore
 import de.ble1st.dateimanager.data.TrashManager
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +15,8 @@ import kotlinx.coroutines.launch
  * Projekt dieser Größe, das wäre reine Zeremonie. */
 class DateimanagerApp : Application() {
     val trashManager by lazy { TrashManager() }
-    val fileRepository by lazy { FileRepository(trashManager) }
+    val mediaStoreNotifier by lazy { MediaStoreNotifier(this) }
+    val fileRepository by lazy { FileRepository(trashManager, mediaStoreNotifier) }
     val archiveManager by lazy { ArchiveManager() }
     val preferencesStore by lazy { PreferencesStore(this) }
 

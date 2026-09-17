@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -17,9 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.ble1st.dateimanager.data.ArchiveType
+import de.ble1st.dateimanager.data.ConflictResolution
 
 /** Wiederverwendbarer Ein-Feld-Dialog: neuer Ordner, neue Datei, Umbenennen, Archivname – alle
  * vier brauchen nur "ein Textfeld + Bestätigen/Abbrechen", daher ein gemeinsamer Baustein statt
@@ -114,6 +118,55 @@ fun CompressDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+/** Fragt, was mit einem Element passieren soll, dessen Name im Zielordner schon existiert. */
+@Composable
+fun ConflictDialog(
+    name: String,
+    isDirectory: Boolean,
+    remaining: Int,
+    onResolve: (resolution: ConflictResolution, applyToAll: Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var applyToAll by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("\"$name\" existiert bereits") },
+        text = {
+            Column {
+                if (isDirectory) {
+                    Text(
+                        "Ersetzen löscht den vorhandenen Ordner samt Inhalt, sobald die neue Fassung vollständig angekommen ist.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (remaining > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = applyToAll, onValueChange = { applyToAll = it })
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = applyToAll, onCheckedChange = null)
+                        Text("Für alle $remaining Konflikte übernehmen", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Beide behalten")
+                }
+                TextButton(onClick = { onResolve(ConflictResolution.REPLACE, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ersetzen")
+                }
+                TextButton(onClick = { onResolve(ConflictResolution.SKIP, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Überspringen")
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onCancel) { Text("Abbrechen") } },
     )
 }
 

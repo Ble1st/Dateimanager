@@ -48,7 +48,9 @@ class ShareImportViewModel(application: Application) : AndroidViewModel(applicat
                             destination.outputStream().use { output -> input.copyTo(output) }
                         } ?: throw java.io.IOException("Kein Zugriff auf die Quelle")
                         saved += destination.name
+                        app.mediaStoreNotifier.onChanged(listOf(destination.absolutePath))
                     } catch (e: Exception) {
+                        destination.delete()
                         failed += name
                     }
                 }

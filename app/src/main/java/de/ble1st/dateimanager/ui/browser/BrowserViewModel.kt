@@ -1,15 +1,20 @@
 package de.ble1st.dateimanager.ui.browser
 
+import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.data.ArchiveType
+import de.ble1st.dateimanager.data.ConflictResolution
 import de.ble1st.dateimanager.data.FileEntry
+import de.ble1st.dateimanager.data.FileRepository
 import de.ble1st.dateimanager.data.FileSizeCalculator
 import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.StorageRoots
@@ -36,12 +41,20 @@ data class SearchState(
     val results: List<FileEntry> = emptyList(),
 )
 
+/** Ein Namenskonflikt beim Einfügen, der gerade im Dialog entschieden wird. */
+data class ConflictPrompt(val name: String, val isDirectory: Boolean, val remaining: Int)
+
 data class BrowserUiState(
     val hasFullAccess: Boolean = false,
     val roots: List<StorageRoot> = emptyList(),
     val currentRoot: StorageRoot? = null,
     val currentDir: File? = null,
     val entries: List<FileEntry> = emptyList(),
+    /** Der aktuelle Ordner ließ sich nicht lesen – die Liste ist dann nicht wirklich leer. */
+    val dirUnreadable: Boolean = false,
+    /** Android/data bzw. Android/obb, auf die Android Dateimanagern den Zugriff verwehrt. */
+    val dirProtectedAppData: Boolean = false,
+    val conflict: ConflictPrompt? = null,
     val folderSizes: Map<String, Long> = emptyMap(),
     val selection: Set<File> = emptySet(),
     val clipboard: ClipboardState? = null,
@@ -75,6 +88,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val folderSizeCache = mutableMapOf<String, Long>()
     private var searchJob: Job? = null
 
+    private class PendingPaste(
+        val clipboard: ClipboardState,
+        val destination: File,
+        val conflicts: List<File>,
+        val decisions: MutableMap<File, ConflictResolution> = LinkedHashMap(),
+    )
+
+    private var pendingPaste: PendingPaste? = null
+
     fun onPermissionChecked() {
         val granted = hasFullAccess()
         _uiState.value = _uiState.value.copy(hasFullAccess = granted)
@@ -86,8 +108,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Unter Android 11 gibt es "Alle Dateien verwalten" noch nicht; dort gelten die klassischen
+     * Speicherrechte, die zur Laufzeit angefragt werden müssen. */
+    val usesRuntimeStoragePermission: Boolean
+        get() = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R
+
     fun hasFullAccess(): Boolean =
-        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+        if (usesRuntimeStoragePermission) {
+            LEGACY_STORAGE_PERMISSIONS.all {
+                ContextCompat.checkSelfPermission(getApplication(), it) == PackageManager.PERMISSION_GRANTED
+            }
+        } else {
+            Environment.isExternalStorageManager()
+        }
 
     fun permissionRequestIntent(): Intent {
         val uri = Uri.parse("package:${getApplication<Application>().packageName}")
@@ -99,12 +132,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun navigateTo(root: StorageRoot, dir: File) {
-        val entries = app.fileRepository.listDirectory(dir)
+        _uiState.value = _uiState.value.copy(currentRoot = root, currentDir = dir, selection = emptySet())
+        loadEntries(root, dir)
+    }
+
+    private fun loadEntries(root: StorageRoot, dir: File) {
+        val listing = app.fileRepository.listDirectory(dir)
+        val entries = listing.orEmpty()
+        val protectedAppData = FileRepository.isProtectedAppDataDir(root.root, dir)
         _uiState.value = _uiState.value.copy(
-            currentRoot = root,
-            currentDir = dir,
             entries = entries,
-            selection = emptySet(),
+            dirUnreadable = listing == null || (protectedAppData && entries.isEmpty()),
+            dirProtectedAppData = protectedAppData,
         )
         computeFolderSizes(entries)
     }
@@ -131,10 +170,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun refresh() {
         val state = _uiState.value
+        val root = state.currentRoot ?: return
         val dir = state.currentDir ?: return
-        val entries = app.fileRepository.listDirectory(dir)
-        _uiState.value = state.copy(entries = entries)
-        computeFolderSizes(entries)
+        loadEntries(root, dir)
     }
 
     /** Berechnet die Ordnergrößen der aktuellen Ansicht im Hintergrund nach und nach, statt das
@@ -248,14 +286,63 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val clipboard = state.clipboard ?: return
         val destination = state.currentDir ?: return
+        // Kopien in denselben Ordner werden ohne Nachfrage als " (Kopie)" angelegt, Verschieben an
+        // denselben Ort ist ein No-op – nur echte Konflikte mit fremden Dateien landen im Dialog.
+        val conflicts = clipboard.files.filter { source ->
+            File(destination, source.name).exists() && source.parentFile?.canonicalFile != destination.canonicalFile
+        }
+        val pending = PendingPaste(clipboard, destination, conflicts)
+        if (conflicts.isEmpty()) runPaste(pending) else {
+            pendingPaste = pending
+            showNextConflict(pending)
+        }
+    }
+
+    /** [applyToAll] übernimmt die Entscheidung für diesen und alle noch offenen Konflikte. */
+    fun resolveConflict(resolution: ConflictResolution, applyToAll: Boolean) {
+        val pending = pendingPaste ?: return
+        val open = pending.conflicts.drop(pending.decisions.size)
+        val decided = if (applyToAll) open else open.take(1)
+        decided.forEach { pending.decisions[it] = resolution }
+        if (pending.decisions.size >= pending.conflicts.size) {
+            pendingPaste = null
+            _uiState.value = _uiState.value.copy(conflict = null)
+            runPaste(pending)
+        } else {
+            showNextConflict(pending)
+        }
+    }
+
+    fun cancelPaste() {
+        pendingPaste = null
+        _uiState.value = _uiState.value.copy(conflict = null)
+    }
+
+    private fun showNextConflict(pending: PendingPaste) {
+        val next = pending.conflicts[pending.decisions.size]
+        _uiState.value = _uiState.value.copy(
+            conflict = ConflictPrompt(
+                name = next.name,
+                isDirectory = File(pending.destination, next.name).isDirectory,
+                remaining = pending.conflicts.size - pending.decisions.size,
+            ),
+        )
+    }
+
+    private fun runPaste(pending: PendingPaste) {
+        val clipboard = pending.clipboard
+        val decisions = pending.decisions.toMap()
+        val resolver = { source: File -> decisions[source] ?: ConflictResolution.KEEP_BOTH }
         runBackgroundFileOp(if (clipboard.cut) "Wird verschoben" else "Wird kopiert") {
             val result = if (clipboard.cut) {
-                app.fileRepository.move(clipboard.files, destination) { reportProgress("Wird verschoben", it) }
+                app.fileRepository.move(clipboard.files, pending.destination, resolver) { reportProgress("Wird verschoben", it) }
             } else {
-                app.fileRepository.copy(clipboard.files, destination) { reportProgress("Wird kopiert", it) }
+                app.fileRepository.copy(clipboard.files, pending.destination, resolver) { reportProgress("Wird kopiert", it) }
             }
             result.onFailure { setMessage(it.message ?: "Fehler") }
-            if (clipboard.cut) _uiState.value = _uiState.value.copy(clipboard = null)
+            // Nach einem fehlgeschlagenen Verschieben liegen die Quellen noch da – die Zwischenablage
+            // bleibt dann erhalten, damit der Nutzer es erneut versuchen kann.
+            if (clipboard.cut && result.isSuccess) _uiState.value = _uiState.value.copy(clipboard = null)
             refresh()
         }
     }
@@ -266,6 +353,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         runBackgroundFileOp("Wird entpackt") {
             app.archiveManager.extract(entry.file, targetDir) { name -> reportName("Wird entpackt", name) }
                 .onFailure { setMessage(it.message ?: "Entpacken fehlgeschlagen") }
+            app.mediaStoreNotifier.onChanged(app.mediaStoreNotifier.snapshot(listOf(targetDir)))
             refresh()
         }
     }
@@ -283,6 +371,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val target = File(destination, if (archiveName.endsWith(".$extension")) archiveName else "$archiveName.$extension")
         runBackgroundFileOp("Wird gepackt") {
             app.archiveManager.compress(selected, target, type) { name -> reportName("Wird gepackt", name) }
+                .onSuccess { app.mediaStoreNotifier.onChanged(listOf(target.absolutePath)) }
                 .onFailure { setMessage(it.message ?: "Packen fehlgeschlagen") }
             _uiState.value = _uiState.value.copy(selection = emptySet())
             refresh()
@@ -352,5 +441,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 de.ble1st.dateimanager.data.FileOperationService.stop(context)
             }
         }
+    }
+
+    companion object {
+        val LEGACY_STORAGE_PERMISSIONS = arrayOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        )
     }
 }
