@@ -62,6 +62,10 @@ data class BrowserUiState(
     val operation: OperationStatus? = null,
     val search: SearchState = SearchState(),
     val message: String? = null,
+    val sortBy: de.ble1st.dateimanager.data.SortBy = de.ble1st.dateimanager.data.SortBy.NAME,
+    val sortOrder: de.ble1st.dateimanager.data.SortOrder = de.ble1st.dateimanager.data.SortOrder.ASCENDING,
+    val viewMode: de.ble1st.dateimanager.data.ViewMode = de.ble1st.dateimanager.data.ViewMode.LIST,
+    val showPropertiesFor: FileEntry? = null,
 ) {
     /** Pfadstücke zwischen Volume-Wurzel und aktuellem Ordner, für die Breadcrumb-Leiste. */
     val breadcrumbs: List<File>
@@ -77,6 +81,21 @@ data class BrowserUiState(
             }
             return chain
         }
+
+    val sortedEntries: List<FileEntry>
+        get() {
+            val comparator = when (sortBy) {
+                de.ble1st.dateimanager.data.SortBy.NAME -> compareBy<FileEntry>(String.CASE_INSENSITIVE_ORDER) { it.name }
+                de.ble1st.dateimanager.data.SortBy.SIZE -> compareBy<FileEntry> { it.sizeBytes }
+                de.ble1st.dateimanager.data.SortBy.DATE -> compareBy<FileEntry> { it.lastModifiedMillis }
+            }
+            val sorted = if (sortOrder == de.ble1st.dateimanager.data.SortOrder.ASCENDING) {
+                entries.sortedWith(comparator)
+            } else {
+                entries.sortedWith(comparator.reversed())
+            }
+            return sorted.sortedByDescending { it.isDirectory }
+        }
 }
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
@@ -87,6 +106,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val folderSizeCache = mutableMapOf<String, Long>()
     private var searchJob: Job? = null
+    
+    init {
+        viewModelScope.launch {
+            app.preferencesStore.sortBy.collect { sortBy ->
+                _uiState.value = _uiState.value.copy(sortBy = sortBy)
+            }
+        }
+        viewModelScope.launch {
+            app.preferencesStore.sortOrder.collect { sortOrder ->
+                _uiState.value = _uiState.value.copy(sortOrder = sortOrder)
+            }
+        }
+        viewModelScope.launch {
+            app.preferencesStore.viewMode.collect { viewMode ->
+                _uiState.value = _uiState.value.copy(viewMode = viewMode)
+            }
+        }
+    }
 
     private class PendingPaste(
         val clipboard: ClipboardState,
@@ -202,6 +239,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun consumeMessage() {
         _uiState.value = _uiState.value.copy(message = null)
+    }
+
+    fun setSortBy(sortBy: de.ble1st.dateimanager.data.SortBy) {
+        viewModelScope.launch { app.preferencesStore.setSortBy(sortBy) }
+    }
+
+    fun setSortOrder(sortOrder: de.ble1st.dateimanager.data.SortOrder) {
+        viewModelScope.launch { app.preferencesStore.setSortOrder(sortOrder) }
+    }
+
+    fun setViewMode(viewMode: de.ble1st.dateimanager.data.ViewMode) {
+        viewModelScope.launch { app.preferencesStore.setViewMode(viewMode) }
+    }
+
+    fun showProperties(entry: FileEntry) {
+        _uiState.value = _uiState.value.copy(showPropertiesFor = entry)
+    }
+
+    fun hideProperties() {
+        _uiState.value = _uiState.value.copy(showPropertiesFor = null)
     }
 
     fun openSearch() {

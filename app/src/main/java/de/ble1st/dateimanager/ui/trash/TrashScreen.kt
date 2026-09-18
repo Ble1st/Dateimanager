@@ -5,14 +5,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -51,9 +54,9 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text("Papierkorb") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Zurück") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
                 actions = {
                     if (state.entries.isNotEmpty()) {
                         IconButton(onClick = { confirmEmptyAll = true }) {
@@ -77,6 +80,15 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
                 items(state.entries, key = { it.second.id }) { (root, entry) ->
                     ListItem(
                         headlineContent = { Text(entry.originalName) },
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape)
+                                    .padding(12.dp)
+                            ) {
+                                Icon(Icons.Filled.Description, contentDescription = null)
+                            }
+                        },
                         supportingContent = {
                             val deleted = DateFormat.getDateTimeInstance().format(Date(entry.deletedAtMillis))
                             Text(

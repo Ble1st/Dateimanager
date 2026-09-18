@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.SecureRandom
 
+enum class SortBy { NAME, SIZE, DATE }
+enum class SortOrder { ASCENDING, DESCENDING }
+enum class ViewMode { LIST, GRID }
+
 private val Context.dataStore by preferencesDataStore(name = "dateimanager_settings")
 
 data class WebDavSettings(
@@ -37,6 +41,9 @@ class PreferencesStore(private val context: Context) {
         val PASSWORD = stringPreferencesKey("webdav_password")
         val SHARED_FOLDERS = stringSetPreferencesKey("webdav_shared_folders")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SORT_BY = stringPreferencesKey("sort_by")
+        val SORT_ORDER = stringPreferencesKey("sort_order")
+        val VIEW_MODE = stringPreferencesKey("view_mode")
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
@@ -45,6 +52,27 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    val sortBy: Flow<SortBy> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SORT_BY]?.let { runCatching { SortBy.valueOf(it) }.getOrNull() } ?: SortBy.NAME
+    }
+    suspend fun setSortBy(sortBy: SortBy) {
+        context.dataStore.edit { it[Keys.SORT_BY] = sortBy.name }
+    }
+
+    val sortOrder: Flow<SortOrder> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SORT_ORDER]?.let { runCatching { SortOrder.valueOf(it) }.getOrNull() } ?: SortOrder.ASCENDING
+    }
+    suspend fun setSortOrder(sortOrder: SortOrder) {
+        context.dataStore.edit { it[Keys.SORT_ORDER] = sortOrder.name }
+    }
+
+    val viewMode: Flow<ViewMode> = context.dataStore.data.map { prefs ->
+        prefs[Keys.VIEW_MODE]?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() } ?: ViewMode.LIST
+    }
+    suspend fun setViewMode(viewMode: ViewMode) {
+        context.dataStore.edit { it[Keys.VIEW_MODE] = viewMode.name }
     }
 
     val webDavSettings: Flow<WebDavSettings> = context.dataStore.data.map { prefs ->

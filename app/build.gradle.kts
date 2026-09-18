@@ -103,6 +103,9 @@ dependencies {
     implementation(libs.xz)
     implementation(libs.junrar)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.video)
+    implementation(libs.accompanist.drawablepainter)
 
     debugImplementation(libs.androidx.ui.tooling)
 

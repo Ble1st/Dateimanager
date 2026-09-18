@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.app.ActivityCompat
 import de.ble1st.dateimanager.ui.common.ConflictDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -401,7 +403,7 @@ private fun BrowserTopBar(
     onOpenSettings: () -> Unit,
 ) {
     Column {
-        TopAppBar(
+        LargeTopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
                 IconButton(onClick = onOpenSearch) { Icon(Icons.Filled.Search, contentDescription = "Suchen") }
@@ -428,7 +430,7 @@ private fun BrowserTopBar(
 @Composable
 private fun SearchTopBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
     val focusRequester = remember { FocusRequester() }
-    TopAppBar(
+    LargeTopAppBar(
         title = {
             TextField(
                 value = query,
@@ -458,7 +460,7 @@ private fun SelectionTopBar(
     onShare: () -> Unit,
     onCompress: () -> Unit,
 ) {
-    TopAppBar(
+    LargeTopAppBar(
         title = { Text("$count ausgewählt") },
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Auswahl beenden") } },
         actions = {
@@ -509,10 +511,16 @@ private fun FileRow(
         headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(subtitle) },
         leadingContent = {
-            Icon(
-                if (entry.isDirectory) Icons.Filled.Folder else Icons.Filled.Description,
-                contentDescription = null,
-            )
+            Box(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape)
+                    .padding(12.dp)
+            ) {
+                Icon(
+                    if (entry.isDirectory) Icons.Filled.Folder else Icons.Filled.Description,
+                    contentDescription = null,
+                )
+            }
         },
         trailingContent = {
             Box {

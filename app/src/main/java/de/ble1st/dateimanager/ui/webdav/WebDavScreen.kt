@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.ui.webdav
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,7 +50,7 @@ fun WebDavScreen(viewModel: WebDavViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text("Freigabe im Netzwerk") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Zurück") } },
             )
@@ -200,8 +202,16 @@ private fun FolderPickerDialog(
                                 .fillMaxWidth()
                                 .clickable { onNavigateInto(folder) }
                                 .padding(vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape)
+                                    .padding(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(20.dp))
+                            }
                             Text(folder.name, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
