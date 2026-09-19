@@ -85,9 +85,9 @@ fun FileThumbnail(entry: FileEntry, modifier: Modifier = Modifier) {
                 val pm = context.packageManager
                 val info = pm.getPackageArchiveInfo(entry.file.absolutePath, 0)
                 if (info != null) {
-                    info.applicationInfo.sourceDir = entry.file.absolutePath
-                    info.applicationInfo.publicSourceDir = entry.file.absolutePath
-                    icon = info.applicationInfo.loadIcon(pm)
+                    info.applicationInfo?.sourceDir = entry.file.absolutePath
+                    info.applicationInfo?.publicSourceDir = entry.file.absolutePath
+                    icon = info.applicationInfo?.loadIcon(pm)
                 }
             } catch (e: Exception) {
                 // ignore

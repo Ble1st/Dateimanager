@@ -85,7 +85,7 @@ data class BrowserUiState(
     val sortedEntries: List<FileEntry>
         get() {
             val comparator = when (sortBy) {
-                de.ble1st.dateimanager.data.SortBy.NAME -> compareBy<FileEntry>(String.CASE_INSENSITIVE_ORDER) { it.name }
+                de.ble1st.dateimanager.data.SortBy.NAME -> compareBy<FileEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
                 de.ble1st.dateimanager.data.SortBy.SIZE -> compareBy<FileEntry> { it.sizeBytes }
                 de.ble1st.dateimanager.data.SortBy.DATE -> compareBy<FileEntry> { it.lastModifiedMillis }
             }
