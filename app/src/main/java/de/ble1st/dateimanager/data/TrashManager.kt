@@ -130,6 +130,11 @@ class TrashManager {
      * Ordner aus, siehe [FileRepository.listDirectory]). */
     fun isTrashDirectory(file: File): Boolean = file.name == TRASH_DIR_NAME && file.isDirectory
 
+    /** Ob [file] selbst ein Papierkorb-Ordner ist oder darin liegt – der WebDAV-Server verweigert
+     * solche Pfade, sonst ließe sich der Papierkorb von außen direkt auslesen oder leeren. */
+    fun isInsideTrash(file: File): Boolean =
+        generateSequence(file) { it.parentFile }.any { it.name == TRASH_DIR_NAME }
+
     private fun trashDirFor(root: StorageRoot): File =
         trashDirCache.getOrPut(root.root.absolutePath) { File(root.root, TRASH_DIR_NAME) }.apply { mkdirs() }
 
@@ -174,7 +179,7 @@ class TrashManager {
     }
 
     companion object {
-        private const val TRASH_DIR_NAME = ".dateimanager_papierkorb"
+        internal const val TRASH_DIR_NAME = ".dateimanager_papierkorb"
         private const val INDEX_FILE_NAME = ".trash_index.json"
         private const val RECOVERED_DIR_NAME = "Aus dem Papierkorb wiederhergestellt"
 

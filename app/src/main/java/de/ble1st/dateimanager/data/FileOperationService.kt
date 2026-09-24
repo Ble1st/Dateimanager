@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.data
 
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,7 +22,7 @@ class FileOperationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val label = intent?.getStringExtra(EXTRA_LABEL) ?: "Dateivorgang läuft"
+        val label = intent?.getStringExtra(EXTRA_LABEL) ?: getString(R.string.fileop_running)
         startForeground(NOTIFICATION_ID, buildNotification(this, label, null))
         return START_NOT_STICKY
     }
@@ -32,7 +33,7 @@ class FileOperationService : Service() {
         private const val EXTRA_LABEL = "label"
 
         private fun ensureChannel(context: Context) {
-            val channel = NotificationChannel(CHANNEL_ID, "Dateivorgänge", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.fileop_channel), NotificationManager.IMPORTANCE_LOW)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
 

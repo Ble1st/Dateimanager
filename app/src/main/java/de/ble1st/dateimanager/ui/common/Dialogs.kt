@@ -1,5 +1,8 @@
 package de.ble1st.dateimanager.ui.common
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import de.ble1st.dateimanager.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,7 +36,7 @@ fun TextInputDialog(
     title: String,
     label: String,
     initialValue: String = "",
-    confirmLabel: String = "OK",
+    confirmLabel: String = "",
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -55,7 +58,7 @@ fun TextInputDialog(
                 Text(confirmLabel)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -63,7 +66,7 @@ fun TextInputDialog(
 fun ConfirmDialog(
     title: String,
     message: String,
-    confirmLabel: String = "OK",
+    confirmLabel: String = "",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -71,8 +74,8 @@ fun ConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel.ifEmpty { stringResource(android.R.string.ok) }) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -86,13 +89,13 @@ fun CompressDialog(
     var type by remember { mutableStateOf(ArchiveType.ZIP) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Archiv erstellen") },
+        title = { Text(stringResource(R.string.dialog_create_archive)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.dialog_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -100,12 +103,13 @@ fun CompressDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .selectable(selected = type == candidate, onClick = { type = candidate })
+                            .selectable(selected = type == candidate, onClick = { type = candidate }, role = Role.RadioButton)
                             .padding(vertical = 4.dp),
                     ) {
-                        RadioButton(selected = type == candidate, onClick = { type = candidate })
+                        // onClick = null: die ganze Zeile ist das Bedienelement, sonst meldet TalkBack zwei.
+                        RadioButton(selected = type == candidate, onClick = null, modifier = Modifier.padding(top = 12.dp))
                         Text(
-                            text = if (candidate == ArchiveType.ZIP) "ZIP" else "7z (kleiner, aber langsamer)",
+                            text = stringResource(if (candidate == ArchiveType.ZIP) R.string.archive_type_zip else R.string.archive_type_7z),
                             modifier = Modifier.padding(start = 8.dp, top = 12.dp),
                         )
                     }
@@ -114,10 +118,10 @@ fun CompressDialog(
         },
         confirmButton = {
             TextButton(onClick = { if (name.isNotBlank()) onConfirm(name, type) }, enabled = name.isNotBlank()) {
-                Text("Erstellen")
+                Text(stringResource(R.string.action_create))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -133,12 +137,12 @@ fun ConflictDialog(
     var applyToAll by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("\"$name\" existiert bereits") },
+        title = { Text(stringResource(R.string.conflict_title, name)) },
         text = {
             Column {
                 if (isDirectory) {
                     Text(
-                        "Ersetzen löscht den vorhandenen Ordner samt Inhalt, sobald die neue Fassung vollständig angekommen ist.",
+                        stringResource(R.string.conflict_folder_hint),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -146,27 +150,27 @@ fun ConflictDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .toggleable(value = applyToAll, onValueChange = { applyToAll = it })
+                            .toggleable(value = applyToAll, onValueChange = { applyToAll = it }, role = Role.Checkbox)
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = applyToAll, onCheckedChange = null)
-                        Text("Für alle $remaining Konflikte übernehmen", modifier = Modifier.padding(start = 8.dp))
+                        Text(stringResource(R.string.conflict_apply_all, remaining), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
                 TextButton(onClick = { onResolve(ConflictResolution.KEEP_BOTH, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Beide behalten")
+                    Text(stringResource(R.string.conflict_keep_both))
                 }
                 TextButton(onClick = { onResolve(ConflictResolution.REPLACE, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ersetzen")
+                    Text(stringResource(R.string.conflict_replace))
                 }
                 TextButton(onClick = { onResolve(ConflictResolution.SKIP, applyToAll) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Überspringen")
+                    Text(stringResource(R.string.conflict_skip))
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onCancel) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

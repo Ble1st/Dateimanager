@@ -1,8 +1,9 @@
 <resources>
     <!-- Reines Fenster-/Statusleisten-Theme für die Zeit, bevor Compose zeichnet – die eigentliche
-         UI läuft komplett über Compose Material 3 Expressive (siehe ui/theme/Theme.kt). -->
+         UI läuft komplett über Compose Material 3 Expressive (siehe ui/theme/Theme.kt).
+         Kein android:statusBarColor mehr: ab Android 15 zeichnen Apps (targetSdk ≥ 35) zwingend
+         randlos, der Wert wird ignoriert – Farbe/Kontrast der Leisten regelt enableEdgeToEdge(). -->
     <style name="Theme.Dateimanager" parent="Theme.Material3Expressive.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/surface_light</item>
-        <item name="android:statusBarColor">@color/surface_light</item>
     </style>
 </resources>

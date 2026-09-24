@@ -63,7 +63,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,11 +71,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.ble1st.dateimanager.R
 import de.ble1st.dateimanager.data.FileEntry
 import de.ble1st.dateimanager.data.viewerType
 import de.ble1st.dateimanager.ui.common.CompressDialog
@@ -107,18 +110,16 @@ fun BrowserScreen(
     onOpenSettings: () -> Unit,
     onOpenViewer: (FileEntry) -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Berechtigung nach Rückkehr aus den Systemeinstellungen erneut prüfen.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) { viewModel.onPermissionChecked() }
-    LaunchedEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.onPermissionChecked()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
+    // Berechtigung beim Start und nach Rückkehr aus den Systemeinstellungen erneut prüfen.
+    // LifecycleResumeEffect meldet den Beobachter beim Verlassen wieder ab – der frühere
+    // LaunchedEffect hängte bei jeder neuen Komposition einen weiteren Observer an, ohne ihn je zu lösen.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onPermissionChecked()
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(state.message) {
@@ -179,7 +180,7 @@ fun BrowserScreen(
                     onCopy = viewModel::copySelectionToClipboard,
                     onCut = viewModel::cutSelectionToClipboard,
                     onDelete = viewModel::deleteSelectionToTrash,
-                    onShare = { context.startActivity(viewModel.shareIntentFor(state.entries.filter { it.file in state.selection })) },
+                    onShare = { viewModel.launch(context) { viewModel.shareIntentFor(state.entries.filter { it.file in state.selection }) } },
                     onCompress = { showCompressDialog = true },
                 )
             } else if (state.search.active) {
@@ -190,7 +191,7 @@ fun BrowserScreen(
                 )
             } else {
                 BrowserTopBar(
-                    title = state.currentRoot?.label ?: "Dateimanager",
+                    title = state.currentRoot?.label ?: stringResource(R.string.app_name),
                     breadcrumbs = state.breadcrumbs,
                     onCrumbClick = { file -> state.currentRoot?.let { viewModel.navigateTo(it, file) } },
                     onOpenTrash = onOpenTrash,
@@ -202,21 +203,21 @@ fun BrowserScreen(
         },
         floatingActionButton = {
             Box {
-                ExtendedFloatingActionButton(onClick = { showFabMenu = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Neu") })
+                ExtendedFloatingActionButton(onClick = { showFabMenu = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(stringResource(R.string.browser_new)) })
                 DropdownMenu(expanded = showFabMenu, onDismissRequest = { showFabMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Ordner") },
+                        text = { Text(stringResource(R.string.browser_new_folder)) },
                         leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
                         onClick = { showFabMenu = false; showNewFolderDialog = true },
                     )
                     DropdownMenuItem(
-                        text = { Text("Datei") },
+                        text = { Text(stringResource(R.string.browser_new_file)) },
                         leadingIcon = { Icon(Icons.Filled.NoteAdd, null) },
                         onClick = { showFabMenu = false; showNewFileDialog = true },
                     )
                     if (state.clipboard != null) {
                         DropdownMenuItem(
-                            text = { Text("Einfügen (${state.clipboard!!.files.size})") },
+                            text = { Text(stringResource(R.string.browser_paste, state.clipboard?.files?.size ?: 0)) },
                             leadingIcon = { Icon(Icons.Filled.ContentPaste, null) },
                             onClick = { showFabMenu = false; viewModel.pasteClipboard() },
                         )
@@ -229,13 +230,13 @@ fun BrowserScreen(
             if (state.search.active) {
                 when {
                     state.search.running -> Box(modifier = Modifier.fillMaxSize()) {
-                        Text("Suche…", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.browser_searching), modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     state.search.query.isBlank() -> Box(modifier = Modifier.fillMaxSize()) {
-                        Text("Dateinamen eingeben.", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.browser_search_hint), modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     state.search.results.isEmpty() -> Box(modifier = Modifier.fillMaxSize()) {
-                        Text("Keine Treffer.", modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.browser_no_results), modifier = Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(state.search.results, key = { it.file.absolutePath }) { entry ->
@@ -251,12 +252,12 @@ fun BrowserScreen(
                                     when {
                                         entry.isDirectory -> Unit
                                         entry.viewerType != null -> onOpenViewer(entry)
-                                        else -> context.startActivity(viewModel.openIntentFor(entry))
+                                        else -> viewModel.launch(context) { viewModel.openIntentFor(entry) }
                                     }
                                 },
                                 onLongClick = {},
                                 onRename = {},
-                                onShare = { context.startActivity(viewModel.shareIntentFor(listOf(entry))) },
+                                onShare = { viewModel.launch(context) { viewModel.shareIntentFor(listOf(entry)) } },
                                 onDeleteToTrash = {},
                                 onExtract = { viewModel.extractArchive(entry) },
                             )
@@ -272,12 +273,13 @@ fun BrowserScreen(
                     )
                 }
                 if (state.entries.isEmpty()) {
-                    val emptyText = when {
-                        state.dirProtectedAppData && state.dirUnreadable ->
-                            "Android sperrt diesen Ordner: Auf Android/data und Android/obb dürfen Dateimanager seit Android 11 nicht mehr zugreifen."
-                        state.dirUnreadable -> "Dieser Ordner kann nicht gelesen werden – der App fehlt dafür die Berechtigung."
-                        else -> "Dieser Ordner ist leer."
-                    }
+                    val emptyText = stringResource(
+                        when {
+                            state.dirProtectedAppData && state.dirUnreadable -> R.string.browser_protected_app_data
+                            state.dirUnreadable -> R.string.browser_unreadable
+                            else -> R.string.browser_empty
+                        },
+                    )
                     Box(modifier = Modifier.fillMaxSize()) {
                         Text(
                             emptyText,
@@ -292,18 +294,18 @@ fun BrowserScreen(
                                 entry = entry,
                                 selected = entry.file in state.selection,
                                 selectionActive = state.selection.isNotEmpty(),
-                                subtitleOverride = if (entry.isDirectory) state.folderSizes[entry.file.absolutePath]?.let { "Ordner · ${formatSize(it)}" } else null,
+                                subtitleOverride = if (entry.isDirectory) state.folderSizes[entry.file.absolutePath]?.let { stringResource(R.string.browser_folder_with_size, formatSize(it)) } else null,
                                 onClick = {
                                     when {
                                         state.selection.isNotEmpty() -> viewModel.toggleSelection(entry)
                                         entry.isDirectory -> viewModel.navigateInto(entry)
                                         entry.viewerType != null -> onOpenViewer(entry)
-                                        else -> context.startActivity(viewModel.openIntentFor(entry))
+                                        else -> viewModel.launch(context) { viewModel.openIntentFor(entry) }
                                     }
                                 },
                                 onLongClick = { viewModel.toggleSelection(entry) },
                                 onRename = { entryToRename = entry },
-                                onShare = { context.startActivity(viewModel.shareIntentFor(listOf(entry))) },
+                                onShare = { viewModel.launch(context) { viewModel.shareIntentFor(listOf(entry)) } },
                                 onDeleteToTrash = { viewModel.toggleSelection(entry); viewModel.deleteSelectionToTrash() },
                                 onExtract = { viewModel.extractArchive(entry) },
                             )
@@ -316,35 +318,35 @@ fun BrowserScreen(
 
     if (showNewFolderDialog) {
         TextInputDialog(
-            title = "Neuer Ordner",
-            label = "Name",
-            confirmLabel = "Erstellen",
+            title = stringResource(R.string.dialog_new_folder),
+            label = stringResource(R.string.dialog_name),
+            confirmLabel = stringResource(R.string.action_create),
             onConfirm = { name -> showNewFolderDialog = false; viewModel.createFolder(name) },
             onDismiss = { showNewFolderDialog = false },
         )
     }
     if (showNewFileDialog) {
         TextInputDialog(
-            title = "Neue Datei",
-            label = "Dateiname",
-            confirmLabel = "Erstellen",
+            title = stringResource(R.string.dialog_new_file),
+            label = stringResource(R.string.dialog_file_name),
+            confirmLabel = stringResource(R.string.action_create),
             onConfirm = { name -> showNewFileDialog = false; viewModel.createFile(name) },
             onDismiss = { showNewFileDialog = false },
         )
     }
     entryToRename?.let { entry ->
         TextInputDialog(
-            title = "Umbenennen",
-            label = "Neuer Name",
+            title = stringResource(R.string.action_rename),
+            label = stringResource(R.string.dialog_new_name),
             initialValue = entry.name,
-            confirmLabel = "Speichern",
+            confirmLabel = stringResource(R.string.action_save),
             onConfirm = { name -> entryToRename = null; viewModel.rename(entry, name) },
             onDismiss = { entryToRename = null },
         )
     }
     if (showCompressDialog) {
         CompressDialog(
-            defaultName = "Archiv",
+            defaultName = stringResource(R.string.dialog_archive_default_name),
             onConfirm = { name, type -> showCompressDialog = false; viewModel.compressSelection(name, type) },
             onDismiss = { showCompressDialog = false },
         )
@@ -372,21 +374,17 @@ private fun PermissionRequestScreen(runtimePermission: Boolean, onGrant: () -> U
     ) {
         Icon(Icons.Filled.FolderOff, contentDescription = null, modifier = Modifier.size(64.dp))
         Text(
-            "Voller Dateizugriff nötig",
+            stringResource(R.string.permission_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
         )
         Text(
-            if (runtimePermission) {
-                "Dateimanager braucht Zugriff auf den Speicher, um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten."
-            } else {
-                "Dateimanager braucht die Berechtigung \"Alle Dateien verwalten\", um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten."
-            },
+            stringResource(if (runtimePermission) R.string.permission_body_runtime else R.string.permission_body_all_files),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(onClick = onGrant, modifier = Modifier.padding(top = 24.dp)) {
-            Text("Berechtigung erteilen")
+            Text(stringResource(R.string.permission_grant))
         }
     }
 }
@@ -406,10 +404,10 @@ private fun BrowserTopBar(
         LargeTopAppBar(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             actions = {
-                IconButton(onClick = onOpenSearch) { Icon(Icons.Filled.Search, contentDescription = "Suchen") }
-                IconButton(onClick = onOpenSharing) { Icon(Icons.Filled.Share, contentDescription = "Netzwerkfreigabe") }
-                IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Papierkorb") }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Einstellungen") }
+                IconButton(onClick = onOpenSearch) { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search)) }
+                IconButton(onClick = onOpenSharing) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.webdav_title)) }
+                IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.trash_title)) }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title)) }
             },
             colors = TopAppBarDefaults.topAppBarColors(),
         )
@@ -436,7 +434,7 @@ private fun SearchTopBar(query: String, onQueryChange: (String) -> Unit, onClose
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                placeholder = { Text("Dateien suchen…") },
+                placeholder = { Text(stringResource(R.string.browser_search_placeholder)) },
                 singleLine = true,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -444,7 +442,7 @@ private fun SearchTopBar(query: String, onQueryChange: (String) -> Unit, onClose
                 ),
             )
         },
-        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Suche schließen") } },
+        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.browser_close_search)) } },
     )
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
@@ -461,14 +459,14 @@ private fun SelectionTopBar(
     onCompress: () -> Unit,
 ) {
     LargeTopAppBar(
-        title = { Text("$count ausgewählt") },
-        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Auswahl beenden") } },
+        title = { Text(pluralStringResource(R.plurals.browser_selected, count, count)) },
+        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_end_selection)) } },
         actions = {
-            IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Kopieren") }
-            IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = "Ausschneiden") }
-            IconButton(onClick = onCompress) { Icon(Icons.Filled.Archive, contentDescription = "Packen") }
-            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = "Teilen") }
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "In den Papierkorb") }
+            IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.action_copy)) }
+            IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = stringResource(R.string.action_cut)) }
+            IconButton(onClick = onCompress) { Icon(Icons.Filled.Archive, contentDescription = stringResource(R.string.action_compress)) }
+            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.action_share)) }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_move_to_trash)) }
         },
     )
 }
@@ -505,7 +503,7 @@ private fun FileRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val subtitle = subtitleOverride
-        ?: if (entry.isDirectory) "Ordner" else "${formatSize(entry.sizeBytes)} · ${DateFormat.getDateInstance().format(Date(entry.lastModifiedMillis))}"
+        ?: if (entry.isDirectory) stringResource(R.string.browser_folder) else "${formatSize(entry.sizeBytes)} · ${DateFormat.getDateInstance().format(Date(entry.lastModifiedMillis))}"
 
     ListItem(
         headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -524,22 +522,36 @@ private fun FileRow(
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Mehr") }
+                IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.browser_more_actions, entry.name)) }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Umbenennen") }, onClick = { menuExpanded = false; onRename() })
-                    DropdownMenuItem(text = { Text("Teilen") }, onClick = { menuExpanded = false; onShare() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menuExpanded = false; onRename() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_share)) }, onClick = { menuExpanded = false; onShare() })
                     if (entry.archiveType != null) {
                         DropdownMenuItem(
-                            text = { Text("Entpacken") },
+                            text = { Text(stringResource(R.string.action_extract)) },
                             leadingIcon = { Icon(Icons.Filled.Unarchive, null) },
                             onClick = { menuExpanded = false; onExtract() },
                         )
                     }
-                    DropdownMenuItem(text = { Text("In den Papierkorb") }, onClick = { menuExpanded = false; onDeleteToTrash() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_move_to_trash)) }, onClick = { menuExpanded = false; onDeleteToTrash() })
                 }
             }
         },
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = Modifier
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onClickLabel = stringResource(
+                    when {
+                        selectionActive -> R.string.a11y_toggle_selection
+                        entry.isDirectory -> R.string.a11y_open_folder
+                        else -> R.string.a11y_open_file
+                    },
+                ),
+                onLongClickLabel = stringResource(R.string.a11y_select),
+            )
+            // Auswahlzustand auch für TalkBack, nicht nur über die Hintergrundfarbe.
+            .semantics { this.selected = selected },
         colors = if (selected) {
             androidx.compose.material3.ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         } else {

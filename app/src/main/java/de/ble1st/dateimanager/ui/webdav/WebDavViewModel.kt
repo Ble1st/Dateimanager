@@ -7,7 +7,6 @@ import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.StorageRoots
 import de.ble1st.dateimanager.data.WebDavSettings
-import de.ble1st.dateimanager.webdav.NetworkUtils
 import de.ble1st.dateimanager.webdav.WebDavForegroundService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +17,9 @@ import java.io.File
 data class WebDavUiState(
     val settings: WebDavSettings = WebDavSettings(enabled = false, port = 0, username = "", password = ""),
     val running: Boolean = false,
-    val localAddress: String? = null,
+    /** "Adresse:Port" des laufenden Servers (nur WLAN/Ethernet, siehe NetworkUtils.findLanAddress). */
+    val boundAddress: String? = null,
+    val error: WebDavForegroundService.StartError? = null,
     val folderPicker: FolderPickerState? = null,
 )
 
@@ -50,7 +51,16 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.value = _uiState.value.copy(running = running)
             }
         }
-        _uiState.value = _uiState.value.copy(localAddress = NetworkUtils.findLocalIpAddress())
+        viewModelScope.launch {
+            WebDavForegroundService.address.collect { address ->
+                _uiState.value = _uiState.value.copy(boundAddress = address)
+            }
+        }
+        viewModelScope.launch {
+            WebDavForegroundService.lastError.collect { error ->
+                _uiState.value = _uiState.value.copy(error = error)
+            }
+        }
     }
 
     fun setRunning(running: Boolean) {
@@ -61,6 +71,9 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateCredentials(port: Int, username: String, password: String) {
+        // Leere Zugangsdaten würden vom Server ohnehin abgelehnt (siehe WebDavCredentials.isUsable) –
+        // die UI verhindert das Speichern bereits, hier nur die letzte Schranke.
+        if (username.isEmpty() || password.isEmpty() || port !in 1..65535) return
         viewModelScope.launch {
             app.preferencesStore.setCredentials(port, username, password)
             if (_uiState.value.running) {
@@ -133,7 +146,7 @@ class WebDavViewModel(application: Application) : AndroidViewModel(application) 
         context.startService(
             WebDavForegroundService.startIntent(context, settings.port, settings.username, settings.password, settings.sharedFolders),
         )
-        _uiState.value = _uiState.value.copy(running = true)
+        // "running" meldet der Dienst selbst (isRunning) – er kann den Start z. B. mangels WLAN ablehnen.
     }
 
     private fun stopService() {

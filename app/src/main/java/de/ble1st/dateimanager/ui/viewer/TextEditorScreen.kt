@@ -1,5 +1,8 @@
 package de.ble1st.dateimanager.ui.viewer
 
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.ble1st.dateimanager.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,7 +40,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +65,7 @@ fun TextEditorScreen(
     viewModel: TextEditorViewModel,
     onBack: () -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(path) { viewModel.load(path) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -80,16 +82,16 @@ fun TextEditorScreen(
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1) },
-                navigationIcon = { IconButton(onClick = goBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
+                navigationIcon = { IconButton(onClick = goBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) } },
                 actions = {
                     if (state.isMarkdown && !state.tooLarge) {
                         IconButton(onClick = viewModel::togglePreview) {
-                            Icon(if (state.showPreview) Icons.Filled.Edit else Icons.Filled.Visibility, contentDescription = "Vorschau umschalten")
+                            Icon(if (state.showPreview) Icons.Filled.Edit else Icons.Filled.Visibility, contentDescription = stringResource(if (state.showPreview) R.string.editor_show_editor else R.string.editor_show_preview))
                         }
                     }
                     if (!state.tooLarge) {
                         IconButton(onClick = viewModel::save, enabled = state.dirty) {
-                            Icon(Icons.Filled.Save, contentDescription = "Speichern")
+                            Icon(Icons.Filled.Save, contentDescription = stringResource(R.string.action_save))
                         }
                     }
                 },
@@ -100,7 +102,7 @@ fun TextEditorScreen(
             when {
                 state.loading -> CircularProgressIndicator(modifier = Modifier.padding(32.dp))
                 state.tooLarge -> Text(
-                    "Diese Datei ist zu groß für den eingebauten Editor.",
+                    stringResource(R.string.editor_too_large),
                     modifier = Modifier.padding(32.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -119,10 +121,10 @@ fun TextEditorScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Änderungen verwerfen?") },
-            text = { Text("Es gibt ungespeicherte Änderungen an dieser Datei.") },
-            confirmButton = { TextButton(onClick = { showDiscardDialog = false; onBack() }) { Text("Verwerfen") } },
-            dismissButton = { TextButton(onClick = { showDiscardDialog = false }) { Text("Abbrechen") } },
+            title = { Text(stringResource(R.string.editor_discard_title)) },
+            text = { Text(stringResource(R.string.editor_discard_message)) },
+            confirmButton = { TextButton(onClick = { showDiscardDialog = false; onBack() }) { Text(stringResource(R.string.editor_discard)) } },
+            dismissButton = { TextButton(onClick = { showDiscardDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

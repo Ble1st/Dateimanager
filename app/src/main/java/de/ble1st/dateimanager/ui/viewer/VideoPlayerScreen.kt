@@ -1,5 +1,7 @@
 package de.ble1st.dateimanager.ui.viewer
 
+import androidx.compose.ui.res.stringResource
+import de.ble1st.dateimanager.R
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
@@ -37,7 +39,7 @@ fun VideoPlayerScreen(path: String, title: String, onBack: () -> Unit) {
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->

@@ -1,5 +1,7 @@
 package de.ble1st.dateimanager.ui.viewer
 
+import androidx.compose.ui.res.stringResource
+import de.ble1st.dateimanager.R
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -74,7 +76,7 @@ fun ImageViewerScreen(path: String, title: String, onBack: () -> Unit) {
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) } },
             )
         },
     ) { padding ->
@@ -104,7 +106,7 @@ fun ImageViewerScreen(path: String, title: String, onBack: () -> Unit) {
                         .fillMaxSize()
                         .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
                 )
-                failed -> Text("Bild konnte nicht geladen werden.", color = Color.White, modifier = Modifier.padding(32.dp))
+                failed -> Text(stringResource(R.string.viewer_image_failed), color = Color.White, modifier = Modifier.padding(32.dp))
                 else -> CircularProgressIndicator()
             }
         }

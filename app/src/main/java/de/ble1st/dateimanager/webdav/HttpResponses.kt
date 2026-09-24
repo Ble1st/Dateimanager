@@ -10,7 +10,7 @@ object HttpResponses {
         200 to "OK", 201 to "Created", 204 to "No Content", 207 to "Multi-Status",
         400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found",
         405 to "Method Not Allowed", 409 to "Conflict", 411 to "Length Required",
-        412 to "Precondition Failed", 429 to "Too Many Requests",
+        412 to "Precondition Failed", 429 to "Too Many Requests", 431 to "Request Header Fields Too Large",
         500 to "Internal Server Error", 501 to "Not Implemented",
     )
 
@@ -40,9 +40,11 @@ object HttpResponses {
         output.flush()
     }
 
-    /** Schreibt genau [length] Bytes aus [input] nach [destination] – Streaming statt vollständig
-     * im Speicher zu puffern, damit auch große Uploads keinen OutOfMemoryError auslösen. */
-    fun receiveToFile(input: InputStream, length: Long, destination: File) {
+    /** Schreibt bis zu [length] Bytes aus [input] nach [destination] – Streaming statt vollständig
+     * im Speicher zu puffern, damit auch große Uploads keinen OutOfMemoryError auslösen.
+     * Liefert die tatsächlich empfangene Byte-Zahl; weniger als [length] heißt: Verbindung vorzeitig
+     * beendet, der Aufrufer muss die Datei verwerfen. */
+    fun receiveToFile(input: InputStream, length: Long, destination: File): Long {
         destination.outputStream().use { out ->
             val buffer = ByteArray(64 * 1024)
             var remaining = length
@@ -53,6 +55,7 @@ object HttpResponses {
                 out.write(buffer, 0, read)
                 remaining -= read
             }
+            return length - remaining
         }
     }
 

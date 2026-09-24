@@ -1,4 +1,185 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Dateimanager</string>
+
+    <!-- Allgemeine Aktionen -->
+    <string name="action_back">Zurück</string>
+    <string name="action_save">Speichern</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_edit">Bearbeiten</string>
+    <string name="action_close">Schließen</string>
+
+    <!-- WebDAV-Freigabe -->
+    <string name="webdav_title">Freigabe im Netzwerk</string>
+    <string name="webdav_intro">Gibt den Speicher per WebDAV im lokalen WLAN frei – erreichbar von jedem WebDAV-fähigen Programm (z. B. dem Dateimanager unter Windows/macOS/Linux). Über Mobilfunk, VPN oder Hotspot ist die Freigabe nicht erreichbar.</string>
+    <string name="webdav_running">Server läuft</string>
+    <string name="webdav_stopped">Server gestoppt</string>
+    <string name="webdav_no_address">Keine Netzwerkadresse gefunden</string>
+    <string name="webdav_username_value">Benutzername: %1$s</string>
+    <string name="webdav_credentials">Zugangsdaten</string>
+    <string name="webdav_cleartext_warning">Nur unverschlüsseltes HTTP – ausschließlich im eigenen, vertrauenswürdigen Netzwerk verwenden, niemals ins Internet weiterleiten.</string>
+    <string name="webdav_port">Port</string>
+    <string name="webdav_username">Benutzername</string>
+    <string name="webdav_password">Passwort</string>
+    <string name="webdav_credentials_required">Benutzername und Passwort dürfen nicht leer sein.</string>
+    <string name="webdav_scope">Freigabe-Umfang</string>
+    <string name="webdav_scope_everything">Kein Ordner ausgewählt – der komplette Speicher wird freigegeben.</string>
+    <string name="webdav_scope_selected">Nur die folgenden Ordner sind von außen erreichbar, nicht der restliche Speicher.</string>
+    <string name="webdav_remove_folder">%1$s aus der Freigabe entfernen</string>
+    <string name="webdav_add_folder">Ordner hinzufügen</string>
+    <string name="webdav_error_empty_credentials">Nicht gestartet: Benutzername und Passwort müssen gesetzt sein.</string>
+    <string name="webdav_error_no_lan">Nicht gestartet: Die Freigabe läuft nur in einem WLAN- oder Ethernet-Netz. Bitte mit dem WLAN verbinden.</string>
+    <string name="webdav_error_bind">Nicht gestartet: Der Port ist belegt oder nicht erlaubt.</string>
+    <string name="webdav_error_network_lost">Beendet: Das WLAN wurde getrennt oder die Adresse hat sich geändert.</string>
+    <string name="webdav_folder_fallback_label">Ordner</string>
+    <string name="webdav_channel_name">WebDAV-Freigabe</string>
+    <string name="webdav_notification_title">Dateien im Netzwerk freigegeben</string>
+    <string name="webdav_notification_reachable">Erreichbar unter http://%1$s:%2$d/</string>
+    <string name="webdav_notification_no_address">Läuft auf Port %1$d – keine Netzwerkadresse gefunden</string>
+    <string name="webdav_notification_stop">Beenden</string>
+    <string name="folder_picker_up">.. (nach oben)</string>
+    <string name="folder_picker_confirm">Diesen Ordner freigeben</string>
+    <!-- Teilen-Import -->
+    <string name="share_preparing">Geteilte Dateien werden geprüft…</string>
+    <string name="share_saving">Wird in Download gespeichert…</string>
+    <plurals name="share_confirm_title">
+        <item quantity="one">%1$d Datei in Download speichern?</item>
+        <item quantity="other">%1$d Dateien in Download speichern?</item>
+    </plurals>
+    <string name="share_confirm_save">Speichern</string>
+    <string name="share_nothing_received">Keine Datei zum Speichern erhalten.</string>
+    <string name="share_saved">In Download gespeichert</string>
+    <string name="share_partially_saved">Teilweise gespeichert</string>
+    <string name="share_status_saved">Gespeichert</string>
+    <string name="share_status_failed">Fehlgeschlagen</string>
+    <string name="share_failed_item">%1$s (fehlgeschlagen)</string>
+    <string name="share_open_app">Dateimanager öffnen</string>
+    <plurals name="share_rejected">
+        <item quantity="one">%1$d Eintrag wurde aus Sicherheitsgründen ignoriert (keine Datei einer anderen App).</item>
+        <item quantity="other">%1$d Einträge wurden aus Sicherheitsgründen ignoriert (keine Dateien einer anderen App).</item>
+    </plurals>
+    <!-- Allgemeine Aktionen (Fortsetzung) -->
+    <string name="action_create">Erstellen</string>
+    <string name="action_delete">Löschen</string>
+    <string name="action_rename">Umbenennen</string>
+    <string name="action_share">Teilen</string>
+    <string name="action_copy">Kopieren</string>
+    <string name="action_cut">Ausschneiden</string>
+    <string name="action_compress">Packen</string>
+    <string name="action_extract">Entpacken</string>
+    <string name="action_move_to_trash">In den Papierkorb</string>
+    <string name="action_search">Suchen</string>
+
+    <!-- Browser -->
+    <string name="browser_new">Neu</string>
+    <string name="browser_new_folder">Ordner</string>
+    <string name="browser_new_file">Datei</string>
+    <string name="browser_paste">Einfügen (%1$d)</string>
+    <string name="browser_searching">Suche…</string>
+    <string name="browser_search_hint">Dateinamen eingeben.</string>
+    <string name="browser_no_results">Keine Treffer.</string>
+    <string name="browser_search_placeholder">Dateien suchen…</string>
+    <string name="browser_close_search">Suche schließen</string>
+    <string name="browser_protected_app_data">Android sperrt diesen Ordner: Auf Android/data und Android/obb dürfen Dateimanager seit Android 11 nicht mehr zugreifen.</string>
+    <string name="browser_unreadable">Dieser Ordner kann nicht gelesen werden – der App fehlt dafür die Berechtigung.</string>
+    <string name="browser_empty">Dieser Ordner ist leer.</string>
+    <string name="browser_folder">Ordner</string>
+    <string name="browser_folder_with_size">Ordner · %1$s</string>
+    <string name="browser_more_actions">Weitere Aktionen für %1$s</string>
+    <string name="browser_end_selection">Auswahl beenden</string>
+    <plurals name="browser_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="browser_detail_placeholder">Datei auswählen, um sie hier anzuzeigen.</string>
+    <string name="a11y_open_folder">Ordner öffnen</string>
+    <string name="a11y_open_file">Datei öffnen</string>
+    <string name="a11y_toggle_selection">Auswahl umschalten</string>
+    <string name="a11y_select">Auswählen</string>
+    <string name="share_chooser_title">Teilen über</string>
+    <string name="error_generic">Fehler</string>
+    <string name="error_extract_failed">Entpacken fehlgeschlagen</string>
+    <string name="error_compress_failed">Packen fehlgeschlagen</string>
+    <string name="error_no_app">Keine App zum Öffnen dieses Dateityps gefunden.</string>
+    <string name="error_not_shareable">Diese Datei kann nicht an andere Apps weitergegeben werden.</string>
+
+    <!-- Laufende Dateivorgänge -->
+    <string name="op_creating_folder">Ordner wird erstellt</string>
+    <string name="op_creating_file">Datei wird erstellt</string>
+    <string name="op_renaming">Wird umbenannt</string>
+    <string name="op_trashing">Wird in den Papierkorb verschoben</string>
+    <string name="op_moving">Wird verschoben</string>
+    <string name="op_copying">Wird kopiert</string>
+    <string name="op_extracting">Wird entpackt</string>
+    <string name="op_compressing">Wird gepackt</string>
+    <string name="fileop_running">Dateivorgang läuft</string>
+    <string name="fileop_channel">Dateivorgänge</string>
+
+    <!-- Dialoge -->
+    <string name="dialog_new_folder">Neuer Ordner</string>
+    <string name="dialog_new_file">Neue Datei</string>
+    <string name="dialog_name">Name</string>
+    <string name="dialog_file_name">Dateiname</string>
+    <string name="dialog_new_name">Neuer Name</string>
+    <string name="dialog_create_archive">Archiv erstellen</string>
+    <string name="dialog_archive_default_name">Archiv</string>
+    <string name="archive_type_zip">ZIP</string>
+    <string name="archive_type_7z">7z (kleiner, aber langsamer)</string>
+    <string name="conflict_title">„%1$s“ existiert bereits</string>
+    <string name="conflict_folder_hint">Ersetzen löscht den vorhandenen Ordner samt Inhalt, sobald die neue Fassung vollständig angekommen ist.</string>
+    <string name="conflict_apply_all">Für alle %1$d Konflikte übernehmen</string>
+    <string name="conflict_keep_both">Beide behalten</string>
+    <string name="conflict_replace">Ersetzen</string>
+    <string name="conflict_skip">Überspringen</string>
+
+    <!-- Berechtigung -->
+    <string name="permission_title">Voller Dateizugriff nötig</string>
+    <string name="permission_body_runtime">Dateimanager braucht Zugriff auf den Speicher, um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten.</string>
+    <string name="permission_body_all_files">Dateimanager braucht die Berechtigung „Alle Dateien verwalten“, um Ordner außerhalb der eigenen App anzuzeigen und zu bearbeiten.</string>
+    <string name="permission_grant">Berechtigung erteilen</string>
+
+    <!-- Papierkorb -->
+    <string name="trash_title">Papierkorb</string>
+    <string name="trash_empty_action">Papierkorb leeren</string>
+    <string name="trash_is_empty">Der Papierkorb ist leer.</string>
+    <string name="trash_origin_unknown">%1$s · Originalort unbekannt · %2$s</string>
+    <string name="trash_deleted_at">%1$s · gelöscht am %2$s</string>
+    <string name="trash_restore">%1$s wiederherstellen</string>
+    <string name="trash_delete_forever_item">%1$s endgültig löschen</string>
+    <string name="trash_delete_forever_title">Endgültig löschen?</string>
+    <string name="trash_delete_forever_message">„%1$s“ wird unwiderruflich gelöscht.</string>
+    <string name="trash_empty_title">Papierkorb leeren?</string>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d Eintrag wird unwiderruflich gelöscht.</item>
+        <item quantity="other">Alle %1$d Einträge werden unwiderruflich gelöscht.</item>
+    </plurals>
+    <string name="trash_empty_confirm">Leeren</string>
+
+    <!-- Einstellungen -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_design">Design</string>
+    <string name="theme_system">Systemeinstellung folgen</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+
+    <!-- Betrachter/Editor -->
+    <string name="viewer_image_failed">Bild konnte nicht geladen werden.</string>
+    <string name="editor_show_preview">Vorschau anzeigen</string>
+    <string name="editor_show_editor">Bearbeiten</string>
+    <string name="editor_too_large">Diese Datei ist zu groß für den eingebauten Editor.</string>
+    <string name="editor_discard_title">Änderungen verwerfen?</string>
+    <string name="editor_discard_message">Es gibt ungespeicherte Änderungen an dieser Datei.</string>
+    <string name="editor_discard">Verwerfen</string>
+    <string name="editor_saved">Gespeichert</string>
+    <string name="editor_save_failed">Konnte nicht gespeichert werden: %1$s</string>
+
+    <!-- Eigenschaften -->
+    <string name="properties_title">Eigenschaften</string>
+    <string name="properties_name">Name: %1$s</string>
+    <string name="properties_path">Pfad: %1$s</string>
+    <string name="properties_permissions">Berechtigungen: %1$s</string>
+    <string name="properties_sha256">SHA-256:</string>
+    <string name="properties_hashing">Berechne SHA-256…</string>
+    <string name="properties_compute_hash">SHA-256 berechnen</string>
+    <string name="properties_hash_error">Fehler: %s</string>
 </resources>

@@ -1,5 +1,7 @@
 package de.ble1st.dateimanager.ui.browser
 
+import androidx.compose.ui.res.stringResource
+import de.ble1st.dateimanager.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,16 +35,17 @@ fun PropertiesBottomSheet(entry: FileEntry, onDismiss: () -> Unit) {
     val coroutineScope = rememberCoroutineScope()
     var hash by remember { mutableStateOf<String?>(null) }
     var isCalculating by remember { mutableStateOf(false) }
+    val errorPrefix = stringResource(R.string.properties_hash_error)
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
-            Text(text = "Eigenschaften", style = MaterialTheme.typography.titleLarge)
+            Text(text = stringResource(R.string.properties_title), style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(16.dp))
             
-            Text("Name: ${entry.name}", style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.properties_name, entry.name), style = MaterialTheme.typography.bodyLarge)
             Spacer(modifier = Modifier.height(8.dp))
             
-            Text("Pfad: ${entry.file.absolutePath}", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.properties_path, entry.file.absolutePath), style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(8.dp))
 
             val perms = buildString {
@@ -50,14 +53,15 @@ fun PropertiesBottomSheet(entry: FileEntry, onDismiss: () -> Unit) {
                 if (entry.file.canWrite()) append("W") else append("-")
                 if (entry.file.canExecute()) append("X") else append("-")
             }
-            Text("Berechtigungen: $perms", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.properties_permissions, perms), style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (hash != null) {
-                Text("SHA-256:", style = MaterialTheme.typography.labelMedium)
-                Text(hash!!, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            val currentHash = hash
+            if (currentHash != null) {
+                Text(stringResource(R.string.properties_sha256), style = MaterialTheme.typography.labelMedium)
+                Text(currentHash, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             } else if (isCalculating) {
-                Text("Berechne SHA-256...", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.properties_hashing), style = MaterialTheme.typography.bodyMedium)
             } else if (!entry.isDirectory) {
                 Button(onClick = {
                     isCalculating = true
@@ -74,14 +78,14 @@ fun PropertiesBottomSheet(entry: FileEntry, onDismiss: () -> Unit) {
                                 }
                                 md.digest().joinToString("") { "%02x".format(it) }
                             } catch (e: Exception) {
-                                "Fehler: ${e.message}"
+                                errorPrefix.format(e.message.orEmpty())
                             }
                         }
                         hash = result
                         isCalculating = false
                     }
                 }) {
-                    Text("SHA-256 berechnen")
+                    Text(stringResource(R.string.properties_compute_hash))
                 }
             }
             

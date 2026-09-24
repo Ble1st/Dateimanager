@@ -7,8 +7,10 @@ plugins {
 
 // Release-Signing wird NICHT im Repo abgelegt. Die Werte kommen wahlweise aus
 // Umgebungsvariablen oder aus einer lokalen, nicht versionierten keystore.properties-Datei
-// neben diesem build.gradle.kts. Fehlen sie, fällt der Release-Build auf die Debug-Signatur
-// zurück, damit `assembleRelease` auch ohne Secrets lokal lauffähig bleibt.
+// neben diesem build.gradle.kts. Fehlen sie, bricht das Paketieren des Release-Builds mit einer
+// klaren Fehlermeldung ab – früher wurde still mit dem Debug-Key signiert, und ein so signiertes
+// "Release" hätte entweder nicht als Update gepasst oder den Debug-Key zur echten Identität gemacht.
+// Debug-Builds und Unit-Tests sind davon nicht betroffen.
 val keystorePropertiesFile = rootProject.file("app/keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -64,10 +66,11 @@ android {
             optimization {
                 enable = true
             }
-            signingConfig = if (hasReleaseSigningSecrets) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            // Optionale Abhängigkeiten von commons-compress (zstd), die wir nie benutzen – ohne
+            // die Regel bricht R8 den Release-Build mit "Missing class" ab.
+            proguardFiles("proguard-rules.pro")
+            if (hasReleaseSigningSecrets) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -77,10 +80,33 @@ android {
     }
     buildFeatures {
         compose = true
+        // Für BuildConfig.DEBUG: FLAG_SECURE nur im Release (siehe MainActivity.applySecureWindow).
+        buildConfig = true
+    }
+    testOptions {
+        // android.util.Log & Co. sind in JVM-Unit-Tests nur Stubs; ohne diese Option würfen die
+        // WebDAV-Server-Tests beim ersten Log-Aufruf "Method ... not mocked".
+        unitTests.isReturnDefaultValues = true
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// Siehe Kommentar oben bei keystoreProperties: Release nie mit Debug-Key oder unsigniert ausliefern.
+// Der doFirst-Block wird nur angehängt, wenn die Secrets fehlen, und greift selbst auf nichts aus dem
+// Skript zu – sonst müsste der Configuration Cache das Skriptobjekt serialisieren (schlägt fehl).
+if (!hasReleaseSigningSecrets) {
+    tasks.configureEach {
+        if (name == "packageRelease" || name == "bundleRelease") {
+            doFirst {
+                throw GradleException(
+                    "Release-Signing fehlt: DATEIMANAGER_KEYSTORE_PATH/_PASSWORD, DATEIMANAGER_KEY_ALIAS/_PASSWORD " +
+                        "als Umgebungsvariablen oder in app/keystore.properties setzen."
+                )
+            }
         }
     }
 }
@@ -90,12 +116,14 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.material3.adaptive)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
@@ -105,7 +133,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
-    implementation(libs.accompanist.drawablepainter)
 
     debugImplementation(libs.androidx.ui.tooling)
 

@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.ui.viewer
 
+import de.ble1st.dateimanager.R
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -57,9 +58,9 @@ class TextEditorViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { file.writeText(text) }
-                _uiState.value = _uiState.value.copy(dirty = false, message = "Gespeichert")
+                _uiState.value = _uiState.value.copy(dirty = false, message = getApplication<android.app.Application>().getString(R.string.editor_saved))
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(message = "Konnte nicht gespeichert werden: ${e.message}")
+                _uiState.value = _uiState.value.copy(message = getApplication<android.app.Application>().getString(R.string.editor_save_failed, e.message.orEmpty()))
             }
         }
     }

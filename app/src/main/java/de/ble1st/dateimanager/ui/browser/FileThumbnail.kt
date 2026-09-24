@@ -1,7 +1,5 @@
 package de.ble1st.dateimanager.ui.browser
 
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,17 +21,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import androidx.core.graphics.drawable.toBitmap
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.video.VideoFrameDecoder
+import coil3.video.videoFrameMillis
 import de.ble1st.dateimanager.data.FileEntry
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun FileThumbnail(entry: FileEntry, modifier: Modifier = Modifier) {
@@ -70,7 +70,7 @@ fun FileThumbnail(entry: FileEntry, modifier: Modifier = Modifier) {
             model = ImageRequest.Builder(context)
                 .data(entry.file)
                 .videoFrameMillis(1000)
-                .decoderFactory { result, options, _ -> VideoFrameDecoder(result.source, options) }
+                .decoderFactory(VideoFrameDecoder.Factory())
                 .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -79,23 +79,27 @@ fun FileThumbnail(entry: FileEntry, modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )
     } else if (lowerName.endsWith(".apk")) {
-        var icon by remember { mutableStateOf<Drawable?>(null) }
+        // Als Bitmap statt Drawable: spart die (abgekündigte) Accompanist-DrawablePainter-Brücke,
+        // und das APK-Parsen läuft nicht mehr auf dem Main-Thread.
+        var icon by remember(entry.file.absolutePath) { mutableStateOf<ImageBitmap?>(null) }
         LaunchedEffect(entry.file.absolutePath) {
-            try {
-                val pm = context.packageManager
-                val info = pm.getPackageArchiveInfo(entry.file.absolutePath, 0)
-                if (info != null) {
+            icon = withContext(Dispatchers.IO) {
+                try {
+                    val pm = context.packageManager
+                    val info = pm.getPackageArchiveInfo(entry.file.absolutePath, 0) ?: return@withContext null
                     info.applicationInfo?.sourceDir = entry.file.absolutePath
                     info.applicationInfo?.publicSourceDir = entry.file.absolutePath
-                    icon = info.applicationInfo?.loadIcon(pm)
+                    info.applicationInfo?.loadIcon(pm)?.toBitmap(width = 96, height = 96)?.asImageBitmap()
+                } catch (e: Exception) {
+                    // Beschädigtes oder unlesbares APK – dann eben das Standard-Symbol.
+                    null
                 }
-            } catch (e: Exception) {
-                // ignore
             }
         }
-        if (icon != null) {
+        val currentIcon = icon
+        if (currentIcon != null) {
             Image(
-                painter = rememberDrawablePainter(icon),
+                bitmap = currentIcon,
                 contentDescription = null,
                 modifier = modifier
             )

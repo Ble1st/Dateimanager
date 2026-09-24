@@ -25,13 +25,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.ble1st.dateimanager.R
 import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.TrashEntry
 import de.ble1st.dateimanager.ui.common.ConfirmDialog
@@ -41,7 +44,7 @@ import java.util.Date
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmDeleteForever by remember { mutableStateOf<Pair<StorageRoot, TrashEntry>?>(null) }
     var confirmEmptyAll by remember { mutableStateOf(false) }
@@ -55,12 +58,12 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             LargeTopAppBar(
-                title = { Text("Papierkorb") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück") } },
+                title = { Text(stringResource(R.string.trash_title)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) } },
                 actions = {
                     if (state.entries.isNotEmpty()) {
                         IconButton(onClick = { confirmEmptyAll = true }) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = "Papierkorb leeren")
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.trash_empty_action))
                         }
                     }
                 },
@@ -70,7 +73,7 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
         if (state.entries.isEmpty()) {
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
                 Text(
-                    "Der Papierkorb ist leer.",
+                    stringResource(R.string.trash_is_empty),
                     modifier = Modifier.padding(32.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -92,17 +95,17 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
                         supportingContent = {
                             val deleted = DateFormat.getDateTimeInstance().format(Date(entry.deletedAtMillis))
                             Text(
-                                if (entry.originalUnknown) "${root.label} · Originalort unbekannt · $deleted"
-                                else "${root.label} · gelöscht am $deleted",
+                                if (entry.originalUnknown) stringResource(R.string.trash_origin_unknown, root.label, deleted)
+                                else stringResource(R.string.trash_deleted_at, root.label, deleted),
                             )
                         },
                         trailingContent = {
                             androidx.compose.foundation.layout.Row {
                                 IconButton(onClick = { viewModel.restore(root, entry) }) {
-                                    Icon(Icons.Filled.RestoreFromTrash, contentDescription = "Wiederherstellen")
+                                    Icon(Icons.Filled.RestoreFromTrash, contentDescription = stringResource(R.string.trash_restore, entry.originalName))
                                 }
                                 IconButton(onClick = { confirmDeleteForever = root to entry }) {
-                                    Icon(Icons.Filled.DeleteForever, contentDescription = "Endgültig löschen")
+                                    Icon(Icons.Filled.DeleteForever, contentDescription = stringResource(R.string.trash_delete_forever_item, entry.originalName))
                                 }
                             }
                         },
@@ -114,18 +117,18 @@ fun TrashScreen(viewModel: TrashViewModel, onBack: () -> Unit) {
 
     confirmDeleteForever?.let { (root, entry) ->
         ConfirmDialog(
-            title = "Endgültig löschen?",
-            message = "\"${entry.originalName}\" wird unwiderruflich gelöscht.",
-            confirmLabel = "Löschen",
+            title = stringResource(R.string.trash_delete_forever_title),
+            message = stringResource(R.string.trash_delete_forever_message, entry.originalName),
+            confirmLabel = stringResource(R.string.action_delete),
             onConfirm = { viewModel.deleteForever(root, entry); confirmDeleteForever = null },
             onDismiss = { confirmDeleteForever = null },
         )
     }
     if (confirmEmptyAll) {
         ConfirmDialog(
-            title = "Papierkorb leeren?",
-            message = "Alle ${state.entries.size} Einträge werden unwiderruflich gelöscht.",
-            confirmLabel = "Leeren",
+            title = stringResource(R.string.trash_empty_title),
+            message = pluralStringResource(R.plurals.trash_empty_message, state.entries.size, state.entries.size),
+            confirmLabel = stringResource(R.string.trash_empty_confirm),
             onConfirm = { viewModel.emptyAll(); confirmEmptyAll = false },
             onDismiss = { confirmEmptyAll = false },
         )

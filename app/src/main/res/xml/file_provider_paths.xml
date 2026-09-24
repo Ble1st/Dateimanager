@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Deckt den kompletten externen Speicher ab, nicht nur einen App-eigenen Ordner – ein
      Dateimanager mit vollem Dateisystemzugriff muss beliebige Dateien darin teilen/öffnen
-     können, nicht nur selbst erzeugte. -->
+     können, nicht nur selbst erzeugte.
+     Früher stand hier <root-path path="."/>: damit ließ sich über den Provider auch das private
+     App-Verzeichnis (/data/data/…) adressieren – zusammen mit dem Teilen-Import ein Weg, eigene
+     Geheimnisse (WebDAV-Passwort) nach außen zu kopieren. Jetzt nur noch /storage/ (interner Speicher,
+     SD-Karten, USB-Sticks – die Zusatz-Volumes deckt external-path allein nicht ab). -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="external_files" path="." />
-    <root-path name="root" path="." />
+    <root-path name="volumes" path="storage/" />
 </paths>

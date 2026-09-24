@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.ble1st.dateimanager.DateimanagerApp
+import de.ble1st.dateimanager.R
 import de.ble1st.dateimanager.data.ArchiveType
 import de.ble1st.dateimanager.data.ConflictResolution
 import de.ble1st.dateimanager.data.FileEntry
@@ -295,23 +296,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         closeSearch()
     }
 
-    fun createFolder(name: String) = runFileOp("Ordner wird erstellt") {
+    fun createFolder(name: String) = runFileOp(str(R.string.op_creating_folder)) {
         val dir = _uiState.value.currentDir ?: return@runFileOp
         app.fileRepository.createDirectory(dir, name)
-            .onFailure { setMessage(it.message ?: "Fehler") }
+            .onFailure { setMessage(it.message ?: str(R.string.error_generic)) }
         refresh()
     }
 
-    fun createFile(name: String) = runFileOp("Datei wird erstellt") {
+    fun createFile(name: String) = runFileOp(str(R.string.op_creating_file)) {
         val dir = _uiState.value.currentDir ?: return@runFileOp
         app.fileRepository.createFile(dir, name)
-            .onFailure { setMessage(it.message ?: "Fehler") }
+            .onFailure { setMessage(it.message ?: str(R.string.error_generic)) }
         refresh()
     }
 
-    fun rename(entry: FileEntry, newName: String) = runFileOp("Wird umbenannt") {
+    fun rename(entry: FileEntry, newName: String) = runFileOp(str(R.string.op_renaming)) {
         app.fileRepository.rename(entry.file, newName)
-            .onFailure { setMessage(it.message ?: "Fehler") }
+            .onFailure { setMessage(it.message ?: str(R.string.error_generic)) }
         refresh()
     }
 
@@ -319,9 +320,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val selected = state.selection.toList()
         if (selected.isEmpty()) return
-        runBackgroundFileOp("Wird in den Papierkorb verschoben") {
+        runBackgroundFileOp(str(R.string.op_trashing)) {
             app.fileRepository.deleteToTrash(selected, state.roots)
-                .onFailure { setMessage(it.message ?: "Fehler") }
+                .onFailure { setMessage(it.message ?: str(R.string.error_generic)) }
             _uiState.value = _uiState.value.copy(selection = emptySet())
             refresh()
         }
@@ -390,13 +391,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val clipboard = pending.clipboard
         val decisions = pending.decisions.toMap()
         val resolver = { source: File -> decisions[source] ?: ConflictResolution.KEEP_BOTH }
-        runBackgroundFileOp(if (clipboard.cut) "Wird verschoben" else "Wird kopiert") {
+        runBackgroundFileOp(str(if (clipboard.cut) R.string.op_moving else R.string.op_copying)) {
             val result = if (clipboard.cut) {
-                app.fileRepository.move(clipboard.files, pending.destination, resolver) { reportProgress("Wird verschoben", it) }
+                app.fileRepository.move(clipboard.files, pending.destination, resolver) { reportProgress(str(R.string.op_moving), it) }
             } else {
-                app.fileRepository.copy(clipboard.files, pending.destination, resolver) { reportProgress("Wird kopiert", it) }
+                app.fileRepository.copy(clipboard.files, pending.destination, resolver) { reportProgress(str(R.string.op_copying), it) }
             }
-            result.onFailure { setMessage(it.message ?: "Fehler") }
+            result.onFailure { setMessage(it.message ?: str(R.string.error_generic)) }
             // Nach einem fehlgeschlagenen Verschieben liegen die Quellen noch da – die Zwischenablage
             // bleibt dann erhalten, damit der Nutzer es erneut versuchen kann.
             if (clipboard.cut && result.isSuccess) _uiState.value = _uiState.value.copy(clipboard = null)
@@ -407,9 +408,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun extractArchive(entry: FileEntry) {
         val destination = _uiState.value.currentDir ?: return
         val targetDir = File(destination, entry.file.nameWithoutExtension)
-        runBackgroundFileOp("Wird entpackt") {
-            app.archiveManager.extract(entry.file, targetDir) { name -> reportName("Wird entpackt", name) }
-                .onFailure { setMessage(it.message ?: "Entpacken fehlgeschlagen") }
+        runBackgroundFileOp(str(R.string.op_extracting)) {
+            app.archiveManager.extract(entry.file, targetDir) { name -> reportName(str(R.string.op_extracting), name) }
+                .onFailure { setMessage(it.message ?: str(R.string.error_extract_failed)) }
             app.mediaStoreNotifier.onChanged(app.mediaStoreNotifier.snapshot(listOf(targetDir)))
             refresh()
         }
@@ -426,27 +427,30 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             ArchiveType.RAR -> "rar"
         }
         val target = File(destination, if (archiveName.endsWith(".$extension")) archiveName else "$archiveName.$extension")
-        runBackgroundFileOp("Wird gepackt") {
-            app.archiveManager.compress(selected, target, type) { name -> reportName("Wird gepackt", name) }
+        runBackgroundFileOp(str(R.string.op_compressing)) {
+            app.archiveManager.compress(selected, target, type) { name -> reportName(str(R.string.op_compressing), name) }
                 .onSuccess { app.mediaStoreNotifier.onChanged(listOf(target.absolutePath)) }
-                .onFailure { setMessage(it.message ?: "Packen fehlgeschlagen") }
+                .onFailure { setMessage(it.message ?: str(R.string.error_compress_failed)) }
             _uiState.value = _uiState.value.copy(selection = emptySet())
             refresh()
         }
     }
 
+    /** Teilen immer über den System-Auswahldialog: ohne Chooser springt Android bei einer als
+     * Standard gemerkten App direkt dorthin, und der Nutzer sieht nicht, wohin die Dateien gehen. */
     fun shareIntentFor(entries: List<FileEntry>): Intent {
         val context = getApplication<Application>()
         val uris = ArrayList<Uri>()
         for (entry in entries) {
             uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", entry.file))
         }
-        return Intent().apply {
+        val send = Intent().apply {
             action = if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND
             type = if (entries.size == 1) de.ble1st.dateimanager.webdav.MimeTypes.guess(entries.first().name) else "*/*"
             if (uris.size > 1) putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) else putExtra(Intent.EXTRA_STREAM, uris.first())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        return Intent.createChooser(send, str(R.string.share_chooser_title))
     }
 
     fun openIntentFor(entry: FileEntry): Intent {
@@ -457,6 +461,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
+
+    /** Startet [intent] und meldet per Snackbar statt Absturz, wenn keine App den Dateityp öffnen
+     * kann ([ActivityNotFoundException]) oder die Datei außerhalb der FileProvider-Pfade liegt. */
+    fun launch(context: android.content.Context, intent: () -> Intent) {
+        val built = try {
+            intent()
+        } catch (e: IllegalArgumentException) {
+            android.util.Log.w(TAG, "Datei nicht über den FileProvider erreichbar", e)
+            setMessage(str(R.string.error_not_shareable))
+            return
+        }
+        try {
+            context.startActivity(built)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.util.Log.w(TAG, "Keine App für ${built.action} ${built.type}", e)
+            setMessage(str(R.string.error_no_app))
+        }
+    }
+
+    private fun str(id: Int): String = getApplication<Application>().getString(id)
 
     private fun reportProgress(label: String, progress: de.ble1st.dateimanager.data.FileOpProgress) {
         if (progress is de.ble1st.dateimanager.data.FileOpProgress.Running) {
@@ -501,6 +525,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
+        private const val TAG = "BrowserViewModel"
         val LEGACY_STORAGE_PERMISSIONS = arrayOf(
             Manifest.permission.READ_EXTERNAL_STORAGE,
             Manifest.permission.WRITE_EXTERNAL_STORAGE,
