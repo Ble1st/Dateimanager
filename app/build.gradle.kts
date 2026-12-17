@@ -156,7 +156,7 @@ val kopiereLizenzen = tasks.register<Copy>("kopiereLizenzen") {
 
 android {
     sourceSets.getByName("main") {
-        assets.srcDir(lizenzVerzeichnis)
+        assets.srcDir(lizenzVerzeichnis.get())
     }
 }
 
