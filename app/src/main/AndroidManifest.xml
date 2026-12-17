@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Klartext-HTTP ist Teil des Zwecks: der eigene WebDAV-Server soll von Geraeten im LAN
+         ohne TLS erreichbar sein, und WebDAV-Ziele im eigenen Netz laufen oft ohne Zertifikat.
+         Bewusst explizit statt implizit gesetzt. NOSONAR (xml:S5332). -->
     <application
         android:name=".DateimanagerApp"
         android:allowBackup="false"
@@ -29,6 +32,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Dateimanager"
+        android:usesCleartextTraffic="true"
         android:requestLegacyExternalStorage="true"
         tools:targetApi="31">
 

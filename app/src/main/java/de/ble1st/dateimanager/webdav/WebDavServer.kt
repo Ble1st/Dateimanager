@@ -5,6 +5,7 @@ import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.TrashManager
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -84,7 +85,7 @@ class WebDavServer(
             while (running.get()) {
                 val client = try {
                     socket.accept()
-                } catch (e: Exception) {
+                } catch (e: IOException) {
                     if (running.get()) Log.w(TAG, "accept() fehlgeschlagen", e)
                     null
                 } ?: continue

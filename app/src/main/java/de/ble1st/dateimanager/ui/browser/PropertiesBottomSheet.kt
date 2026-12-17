@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import de.ble1st.dateimanager.data.FileEntry
+import java.io.IOException
+import java.security.GeneralSecurityException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +79,9 @@ fun PropertiesBottomSheet(entry: FileEntry, onDismiss: () -> Unit) {
                                     }
                                 }
                                 md.digest().joinToString("") { "%02x".format(it) }
-                            } catch (e: Exception) {
+                            } catch (e: IOException) {
+                                errorPrefix.format(e.message.orEmpty())
+                            } catch (e: GeneralSecurityException) {
                                 errorPrefix.format(e.message.orEmpty())
                             }
                         }

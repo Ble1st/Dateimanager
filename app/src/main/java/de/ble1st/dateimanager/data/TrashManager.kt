@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.data
 
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -69,7 +70,11 @@ class TrashManager {
                     return@synchronized Result.failure(IllegalStateException("Konnte ${source.name} nicht in den Papierkorb verschieben"))
                 }
                 Result.success(entry)
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                Result.failure(e)
+            } catch (e: IllegalStateException) {
+                Result.failure(e)
+            } catch (e: SecurityException) {
                 Result.failure(e)
             }
         }

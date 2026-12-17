@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.ble1st.dateimanager.DateimanagerApp
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,8 +103,12 @@ class ShareImportViewModel(application: Application) : AndroidViewModel(applicat
                         } ?: throw java.io.IOException("Kein Zugriff auf die Quelle")
                         saved += destination.name
                         app.mediaStoreNotifier.onChanged(listOf(destination.absolutePath))
-                    } catch (e: Exception) {
+                    } catch (e: IOException) {
                         Log.w(TAG, "Import von ${item.displayName} fehlgeschlagen", e)
+                        destination.delete()
+                        failed += item.displayName
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "Kein Zugriff auf die Quelle von ${item.displayName}", e)
                         destination.delete()
                         failed += item.displayName
                     }

@@ -16,6 +16,7 @@ import de.ble1st.dateimanager.DateimanagerApp
 import de.ble1st.dateimanager.R
 import de.ble1st.dateimanager.data.StorageRoot
 import de.ble1st.dateimanager.data.StorageRoots
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,8 +95,12 @@ class WebDavForegroundService : Service() {
         try {
             newServer.start()
             server = newServer
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             Log.e(TAG, "WebDAV-Server konnte nicht gestartet werden", e)
+            fail(StartError.BIND_FAILED)
+            return
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "WebDAV-Server ist bereits gestartet oder beendet", e)
             fail(StartError.BIND_FAILED)
             return
         }
