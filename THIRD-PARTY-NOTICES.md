@@ -78,6 +78,7 @@ Vollstaendige Lizenztexte sind ueber die jeweiligen Links abrufbar.
 ## Besondere Hinweispflichten
 
 - **com.github.junrar:junrar** (UnRAR-Lizenz):
-  Lizenztext und Bedingungen unter https://github.com/junrar/junrar/blob/master/license.txt;
+  Lizenztext und Bedingungen unter
+  https://github.com/junrar/junrar/blob/master/license.txt;
   Urheberhinweis und Quellenangabe bei Auslieferung beibehalten.
 
