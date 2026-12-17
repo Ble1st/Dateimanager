@@ -34,6 +34,7 @@ import de.ble1st.dateimanager.data.ViewerType
 import de.ble1st.dateimanager.data.viewerType
 import de.ble1st.dateimanager.ui.browser.BrowserScreen
 import de.ble1st.dateimanager.ui.browser.BrowserViewModel
+import de.ble1st.dateimanager.ui.settings.LizenzScreen
 import de.ble1st.dateimanager.ui.settings.SettingsScreen
 import de.ble1st.dateimanager.ui.settings.SettingsViewModel
 import de.ble1st.dateimanager.ui.trash.TrashScreen
@@ -53,6 +54,7 @@ private object Routes {
     const val TRASH = "trash"
     const val WEBDAV = "webdav"
     const val SETTINGS = "settings"
+    const val LIZENZEN = "lizenzen"
     const val TEXT_EDITOR = "textEditor/{path}"
     const val IMAGE = "image/{path}"
     const val VIDEO = "video/{path}"
@@ -131,7 +133,14 @@ fun AppNavHost() {
         }
         composable(Routes.SETTINGS) {
             val viewModel: SettingsViewModel = viewModel()
-            SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+            SettingsScreen(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() },
+                onOpenLizenzen = { navController.navigate(Routes.LIZENZEN) },
+            )
+        }
+        composable(Routes.LIZENZEN) {
+            LizenzScreen(onBack = { navController.popBackStack() })
         }
         composable(route = Routes.TEXT_EDITOR, arguments = pathArgument) { entry ->
             val path = decodePath(entry.arguments?.getString("path").orEmpty())
