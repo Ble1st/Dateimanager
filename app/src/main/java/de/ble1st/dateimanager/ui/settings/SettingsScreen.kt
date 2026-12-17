@@ -35,7 +35,7 @@ private fun ThemeMode.labelRes(): Int = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onOpenLizenzen: () -> Unit) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -59,6 +59,16 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     RadioButton(selected = mode == themeMode, onClick = null)
                     Text(stringResource(mode.labelRes()), modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+            Text(stringResource(R.string.settings_ueber), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = false, onClick = onOpenLizenzen, role = Role.Button)
+                    .padding(vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.lizenzen_title))
             }
         }
     }

@@ -157,6 +157,10 @@
 
     <!-- Einstellungen -->
     <string name="settings_title">Einstellungen</string>
+    <string name="settings_ueber">Über</string>
+    <string name="lizenzen_title">Lizenzen</string>
+    <string name="lizenzen_eigene">Lizenz</string>
+    <string name="lizenzen_drittanbieter">Drittanbieter-Hinweise</string>
     <string name="settings_design">Design</string>
     <string name="theme_system">Systemeinstellung folgen</string>
     <string name="theme_light">Hell</string>
