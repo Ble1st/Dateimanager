@@ -22,7 +22,7 @@ object NetworkUtils {
         @Suppress("DEPRECATION") // allNetworks: einfachster Weg, auch ein nicht-Standard-WLAN zu finden.
         val networks = try {
             cm.allNetworks.toList()
-        } catch (e: Exception) {
+        } catch (e: SecurityException) {
             return null
         }
         for (network in networks) {

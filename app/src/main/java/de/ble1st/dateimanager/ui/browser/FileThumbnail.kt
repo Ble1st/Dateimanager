@@ -1,5 +1,6 @@
 package de.ble1st.dateimanager.ui.browser
 
+import android.content.res.Resources
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -90,8 +91,11 @@ fun FileThumbnail(entry: FileEntry, modifier: Modifier = Modifier) {
                     info.applicationInfo?.sourceDir = entry.file.absolutePath
                     info.applicationInfo?.publicSourceDir = entry.file.absolutePath
                     info.applicationInfo?.loadIcon(pm)?.toBitmap(width = 96, height = 96)?.asImageBitmap()
-                } catch (e: Exception) {
+                } catch (e: IllegalArgumentException) {
                     // Beschädigtes oder unlesbares APK – dann eben das Standard-Symbol.
+                    null
+                } catch (e: Resources.NotFoundException) {
+                    // APK ohne auflösbares Icon – Standard-Symbol bleibt.
                     null
                 }
             }

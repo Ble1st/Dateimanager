@@ -107,7 +107,11 @@ class ArchiveManager {
                     ArchiveType.RAR -> extractRar(archive, destinationDir, onEntry)
                 }
                 Result.success(Unit)
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                Result.failure(e)
+            } catch (e: IllegalArgumentException) {
+                Result.failure(e)
+            } catch (e: IllegalStateException) {
                 Result.failure(e)
             }
         }

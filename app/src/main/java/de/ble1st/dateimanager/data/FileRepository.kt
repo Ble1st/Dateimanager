@@ -73,7 +73,11 @@ class FileRepository(
             if (target.exists()) throw IllegalStateException("\"${target.name}\" existiert bereits")
             if (!target.mkdir()) throw IllegalStateException("Ordner konnte nicht erstellt werden")
             Result.success(target)
-        } catch (e: Exception) {
+        } catch (e: IllegalStateException) {
+            Result.failure(e)
+        } catch (e: IllegalArgumentException) {
+            Result.failure(e)
+        } catch (e: SecurityException) {
             Result.failure(e)
         }
     }
@@ -344,6 +348,9 @@ class FileRepository(
     /** Kopiert [source] (Datei oder Ordnerbaum) nach [destination], das noch nicht existieren darf.
      * Schlägt irgendetwas fehl oder wird abgebrochen, werden alle dabei angelegten Dateien und
      * Ordner wieder entfernt – es bleiben keine halben Kopien zurück. */
+    // Throwable wird hier nur gefangen, um die bereits angelegten Ziele wieder zu entfernen, und
+    // danach unveraendert weitergereicht – auch Errors duerfen keine halbe Kopie hinterlassen.
+    @Suppress("TooGenericExceptionCaught")
     private fun copyItem(source: File, destination: File, checkActive: () -> Unit) {
         if (destination.exists()) throw IOException("\"${destination.name}\" existiert bereits")
         val created = ArrayList<File>()

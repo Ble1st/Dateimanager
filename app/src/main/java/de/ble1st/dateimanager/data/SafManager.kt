@@ -1,6 +1,7 @@
 package de.ble1st.dateimanager.data
 
 import android.content.ContentResolver
+import android.database.SQLException
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
@@ -60,8 +61,12 @@ class SafManager(private val contentResolver: ContentResolver) {
                     results.add(SafFileEntry(childUri, name ?: "Unbekannt", isDirectory, size, lastModified))
                 }
             }
-        } catch (e: Exception) {
-            Log.e("SafManager", "Fehler beim Laden über SAF", e)
+        } catch (e: SQLException) {
+            Log.e("SafManager", "SAF-Abfrage fehlgeschlagen", e)
+        } catch (e: IllegalArgumentException) {
+            Log.e("SafManager", "SAF-Dokument ist nicht lesbar", e)
+        } catch (e: SecurityException) {
+            Log.e("SafManager", "Kein Zugriff auf den SAF-Baum", e)
         }
         return results
     }
